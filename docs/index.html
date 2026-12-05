@@ -1,598 +1,273 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MultiMoVR (World) — Complex 3D Multimodal Virtual Environments for Diptera | PNAS 2020</title>
-  <meta name="description" content="MultiMoVR (World): Open-source multimodal 3D virtual reality arena for long-range search behavior in flying insects (Kaushik, Renz & Olsson, PNAS 2020). Modernized for Python 3, Qt 6, Panda3D, and Rekkefly." />
-  <meta property="og:title" content="MultiMoVR — Complex 3D Virtual Environments for Insect Navigation (PNAS 2020)" />
-  <meta property="og:description" content="Explore all 5 PNAS supplementary videos, peer-reviewed figures, interactive closed-loop plume simulator, and modernized Python 3 + Qt 6 + Rekkefly software stack." />
+  <title>World — Complex 3D virtual environments for flying insects (PNAS 2020)</title>
+  <meta name="description" content="Characterizing long-range search behavior in Diptera using complex 3D virtual environments. Pavan Kumar Kaushik, Marian Renz, Shannon B. Olsson — PNAS (2020)." />
+  <meta property="og:title" content="Complex 3D virtual environments for flying insects — PNAS (2020)" />
+  <meta property="og:description" content="Closed-loop 3D trees, directional windscapes, and virtual odor plumes for tethered flying insects, with open-source Python 3, Panda3D, Qt 6, and Rekkefly software." />
   <meta property="og:url" content="https://pvnkmrksk.github.io/World/" />
-  <meta property="og:image" content="assets/posters/sm01.jpg" />
+  <meta property="og:image" content="https://pvnkmrksk.github.io/World/assets/posters/hero_fpv.jpg" />
   <link rel="canonical" href="https://pvnkmrksk.github.io/World/" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23059669'/%3E%3Ctext x='32' y='41' font-family='monospace' font-weight='700' font-size='26' text-anchor='middle' fill='%23ffffff'%3EVR%3C/text%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='8' fill='%23161615'/%3E%3Ctext x='32' y='43' font-family='Georgia,serif' font-size='34' text-anchor='middle' fill='%23F8F7F4'%3EW%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
-<body>
+<body id="top">
 
-  <!-- Sticky Navigation -->
-  <header class="site-header">
-    <div class="container nav-inner">
-      <a href="#top" class="brand">
-        <span class="brand-mark">VR</span>
-        <span>MultiMoVR</span>
-        <span class="brand-sub">v2.0 · Rekkefly</span>
-      </a>
-      <nav class="nav-links" aria-label="Primary Navigation">
-        <a href="#movies">5 PNAS Movies</a>
-        <a href="#discoveries">Figures &amp; Findings</a>
-        <a href="#architecture">Modern Stack &amp; Rekkefly</a>
-        <a href="#quickstart">Quickstart &amp; BOM</a>
-        <a href="#citation">Cite</a>
+  <header class="site-header" id="siteHeader">
+    <div class="header-inner">
+      <a href="#top" class="wordmark">World</a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="#films">Films</a>
+        <a href="#figures">Figures</a>
+        <a href="#software">Software</a>
+        <a href="https://github.com/pvnkmrksk/World" target="_blank" rel="noopener">GitHub</a>
       </nav>
-      <div class="nav-actions">
-        <a class="btn btn-sm" href="https://doi.org/10.1073/pnas.1912124117" target="_blank" rel="noopener">PNAS DOI</a>
-        <a class="btn btn-sm btn-primary" href="https://github.com/pvnkmrksk/World" target="_blank" rel="noopener">GitHub Repo</a>
-        <button id="themeToggle" class="theme-btn" type="button" aria-label="Toggle color theme">☀</button>
-      </div>
     </div>
   </header>
 
-  <!-- Hero Section + Live Interactive Arena Simulation -->
-  <main id="top">
-    <section class="hero">
-      <div class="container">
-        <div class="hero-grid">
-          <div>
-            <div class="eyebrow">
-              <span class="eyebrow-dot"></span>
-              <span>PNAS · Vol. 117, No. 22, pp. 12201–12207 (2020) · Open Access PMC7275712</span>
-            </div>
-            <h1>
-              MultiMoVR: <span class="accent-italic">Complex 3D Multimodal Virtual Environments</span> for Long-Range Insect Search
-            </h1>
-            <p class="hero-lead">
-              Independently and dynamically manipulate photorealistic 3D objects, closed-loop directional windscapes, and intermittent turbulent odor plumes over kilometer-scale periodic landscapes—now modernized for <strong>Python 3.10+</strong>, <strong>Qt 6</strong>, <strong>Panda3D</strong>, and native <strong>Rekkefly</strong> wing tracking.
-            </p>
+  <main>
+    <section class="hero" aria-label="First-person closed-loop flight in MultiMoVR">
+      <video
+        class="hero-video"
+        id="heroVideo"
+        autoplay
+        muted
+        loop
+        playsinline
+        preload="auto"
+        poster="assets/posters/hero_fpv.jpg"
+        src="assets/videos/hero_fpv.mp4"
+      ></video>
+      <div class="hero-scrim" aria-hidden="true"></div>
 
-            <div class="authors-block">
-              <div class="authors-names">
-                Pavan Kumar Kaushik<sup>a</sup> · Marian Renz<sup>b</sup> · Shannon B. Olsson<sup>a</sup>
-              </div>
-              <div class="authors-affil">
-                <sup>a</sup>National Centre for Biological Sciences, Tata Institute of Fundamental Research (NCBS–TIFR), Bengaluru, India &nbsp;·&nbsp;
-                <sup>b</sup>Universität Bielefeld, Germany
-              </div>
-            </div>
-
-            <div class="cta-group">
-              <a class="btn btn-primary" href="#movies">▶ Watch 5 PNAS Movies</a>
-              <a class="btn" href="https://doi.org/10.1073/pnas.1912124117" target="_blank" rel="noopener">📄 PNAS Paper</a>
-              <a class="btn" href="https://pmc.ncbi.nlm.nih.gov/articles/PMC7275712/" target="_blank" rel="noopener">🔓 Free Full Text (PMC7275712)</a>
-              <a class="btn" href="https://github.com/pvnkmrksk/World" target="_blank" rel="noopener">💻 World Source</a>
-            </div>
-
-            <div class="quick-pills">
-              <a class="quick-pill" href="https://github.com/pvnkmrksk/rekkefly" target="_blank" rel="noopener">🦀 Rekkefly Wing Tracker →</a>
-              <a class="quick-pill" href="https://doi.org/10.5061/dryad.jq2bvq85s" target="_blank" rel="noopener">📦 Dryad Dataset (2.86 GB .h5) →</a>
-              <a class="quick-pill" href="https://doi.org/10.5281/zenodo.8333399" target="_blank" rel="noopener">🎓 Zenodo PhD Thesis →</a>
-              <a class="quick-pill" href="https://pmc-oa-opendata.s3.amazonaws.com/PMC7275712.1/PMC7275712.1.pdf" target="_blank" rel="noopener">⬇ Direct PDF (3.5 MB) →</a>
-            </div>
-          </div>
-
-          <!-- Interactive Closed-Loop Simulator -->
-          <div class="sim-card" aria-label="Interactive MultiMoVR Closed-Loop Simulator">
-            <div class="sim-header">
-              <div class="sim-title">
-                <span class="eyebrow-dot"></span>
-                <span>Interactive Closed-Loop Arena Explorer</span>
-              </div>
-              <div class="sim-modes" role="tablist">
-                <button class="sim-mode-btn active" data-mode="plume" type="button">Wind + Odor Plume</button>
-                <button class="sim-mode-btn" data-mode="parallax" type="button">3D Motion Parallax</button>
-                <button class="sim-mode-btn" data-mode="nowind" type="button">Odor Only (No Wind)</button>
-                <button class="sim-mode-btn" data-mode="manual" type="button">Steer (←/→ or Mouse)</button>
-              </div>
-            </div>
-
-            <div class="sim-canvas-wrap">
-              <canvas id="arenaCanvas" width="560" height="310"></canvas>
-              <div id="simReadout" class="sim-readout">
-                HEADING: 318.0° | WBAD: +0.000 rad<br />
-                CAPILLARY: #03/16 | ODOR FLUX: 3.4 Hz
-              </div>
-            </div>
-
-            <div class="sim-controls">
-              <div class="control-item">
-                <label for="gainSlider"><span>Closed-Loop Gain</span><strong id="gainVal">36 deg/deg·s</strong></label>
-                <input id="gainSlider" type="range" min="6" max="96" step="2" value="36" />
-              </div>
-              <div class="control-item">
-                <label for="windSlider"><span>Windfield Speed</span><strong id="windVal">0.4 m/s</strong></label>
-                <input id="windSlider" type="range" min="0" max="3" step="0.1" value="0.4" />
-              </div>
-              <button id="simResetBtn" class="btn btn-sm" type="button">↺ Reset Trial</button>
-            </div>
-
-            <p class="sim-caption">
-              Live biophysical model of MultiMoVR's control law (<code>ΔHeading = −Gain × WBAD</code>), 16-capillary radial airflow nozzle selection, <code>1–10 Hz</code> intermittent odor packets, and local motion parallax depth choice.
-            </p>
+      <div class="hero-overlay">
+        <div class="hero-caption">
+          <h1>Complex 3D virtual environments for flying insects</h1>
+          <p class="hero-byline">
+            Pavan Kumar Kaushik, Marian Renz, Shannon B. Olsson — <em>PNAS</em> (2020)
+          </p>
+          <div class="hero-links">
+            <a href="https://doi.org/10.1073/pnas.1912124117" target="_blank" rel="noopener">PNAS Paper ↗</a>
+            <span aria-hidden="true">·</span>
+            <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC7275712/" target="_blank" rel="noopener">Open Access (PMC) ↗</a>
+            <span aria-hidden="true">·</span>
+            <a href="https://github.com/pvnkmrksk/World" target="_blank" rel="noopener">GitHub ↗</a>
+            <span aria-hidden="true">·</span>
+            <a href="https://github.com/pvnkmrksk/rekkefly" target="_blank" rel="noopener">Rekkefly ↗</a>
           </div>
         </div>
 
-        <!-- 6-Metric Spec Bar -->
-        <div class="metrics-strip">
-          <div class="metric-card">
-            <div class="metric-value">360° × 140°</div>
-            <div class="metric-label">Panoramic Visual FOV</div>
-            <div class="metric-detail">1025 × 1025 m periodic 3D world</div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-value">165 Hz</div>
-            <div class="metric-label">IPS Visual Refresh</div>
-            <div class="metric-detail">66 ms closed-loop visual latency</div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-value">16 Capillaries</div>
-            <div class="metric-label">Wind &amp; Odor Revolver</div>
-            <div class="metric-detail">36 ms wind · 60 ± 4 ms odor pulse</div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-value">4 Guilds</div>
-            <div class="metric-label">Dipteran Species</div>
-            <div class="metric-detail">Pest, vector, crane fly &amp; pollinator</div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-value">24 m</div>
-            <div class="metric-label">Reactive Space</div>
-            <div class="metric-detail">&gt;2,000× insect body lengths</div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-value">Py3 · Qt6</div>
-            <div class="metric-label">Rekkefly Native</div>
-            <div class="metric-detail">Zero ROS 1 or hardware required</div>
-          </div>
+        <a href="#films" class="hero-scroll" aria-label="Scroll to supplementary films">
+          <span>Scroll</span>
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+            <path d="M6 2v8M2.5 6.5L6 10l3.5-3.5" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </a>
+      </div>
+    </section>
+
+    <section id="films" class="section section-films">
+      <div class="container">
+        <p class="editorial-lead">
+          Flying insects find distant trees and flowers by combining 3D perspective, motion parallax, directional wind, and intermittent odor plumes. MultiMoVR places a tethered fly inside a three-screen 165 Hz landscape and a 16-capillary airflow and odor ring, varying each sensory cue independently while the animal steers in closed loop.
+        </p>
+
+        <div class="section-rule">
+          <h2>Supplementary films</h2>
+          <span class="section-meta">Kaushik, Renz &amp; Olsson, <em>PNAS</em> 117(22), 12201–12207</span>
+        </div>
+
+        <div class="films-grid">
+          <figure class="film-plate film-plate-wide">
+            <div class="film-frame" data-video-modal="assets/videos/sm01.mp4" data-caption="Movie S1 — MultiMoVR arena overview with a tethered apple fly steering in closed loop.">
+              <video
+                class="auto-film"
+                autoplay
+                muted
+                loop
+                playsinline
+                preload="auto"
+                poster="assets/posters/sm01.jpg"
+                src="assets/videos/sm01.mp4"
+              ></video>
+            </div>
+            <figcaption>
+              <span><strong>Movie S1</strong> — MultiMoVR arena overview with a tethered apple fly steering in closed loop.</span>
+              <a href="https://pmc-oa-opendata.s3.amazonaws.com/PMC7275712.1/pnas.1912124117.sm01.mp4" target="_blank" rel="noopener">MP4 ↗</a>
+            </figcaption>
+          </figure>
+
+          <figure class="film-plate film-plate-wide">
+            <div class="film-frame" data-video-modal="assets/videos/sm02.mp4" data-caption="Movie S2 — Apple fly approaching a virtual tree, with synchronized wingbeat and trajectory traces.">
+              <video
+                class="auto-film"
+                autoplay
+                muted
+                loop
+                playsinline
+                preload="auto"
+                poster="assets/posters/sm02.jpg"
+                src="assets/videos/sm02.mp4"
+              ></video>
+            </div>
+            <figcaption>
+              <span><strong>Movie S2</strong> — Apple fly approaching a virtual tree, with synchronized wingbeat and trajectory traces.</span>
+              <a href="https://pmc-oa-opendata.s3.amazonaws.com/PMC7275712.1/pnas.1912124117.sm02.mp4" target="_blank" rel="noopener">MP4 ↗</a>
+            </figcaption>
+          </figure>
+
+          <figure class="film-plate film-plate-third">
+            <div class="film-frame" data-video-modal="assets/videos/sm03.mp4" data-caption="Movie S3 — Mosquito, crane fly, and hoverfly flight, including closed-loop speed hovering at a flower.">
+              <video
+                class="auto-film"
+                autoplay
+                muted
+                loop
+                playsinline
+                preload="auto"
+                poster="assets/posters/sm03.jpg"
+                src="assets/videos/sm03.mp4"
+              ></video>
+            </div>
+            <figcaption>
+              <span><strong>Movie S3</strong> — Mosquito, crane fly, and hoverfly flight, including closed-loop speed hovering at a flower.</span>
+              <a href="https://pmc-oa-opendata.s3.amazonaws.com/PMC7275712.1/pnas.1912124117.sm03.mp4" target="_blank" rel="noopener">MP4 ↗</a>
+            </figcaption>
+          </figure>
+
+          <figure class="film-plate film-plate-third">
+            <div class="film-frame" data-video-modal="assets/videos/sm04.mp4" data-caption="Movie S4 — Motion parallax cues between a small nearby tree and a larger distant tree.">
+              <video
+                class="auto-film"
+                autoplay
+                muted
+                loop
+                playsinline
+                preload="auto"
+                poster="assets/posters/sm04.jpg"
+                src="assets/videos/sm04.mp4"
+              ></video>
+            </div>
+            <figcaption>
+              <span><strong>Movie S4</strong> — Motion parallax cues between a small nearby tree and a larger distant tree.</span>
+              <a href="https://pmc-oa-opendata.s3.amazonaws.com/PMC7275712.1/pnas.1912124117.sm04.mp4" target="_blank" rel="noopener">MP4 ↗</a>
+            </figcaption>
+          </figure>
+
+          <figure class="film-plate film-plate-third">
+            <div class="film-frame" data-video-modal="assets/videos/sm05.mp4" data-caption="Movie S5 — Upwind tracking of an intermittent virtual fruit-odor plume in directional airflow.">
+              <video
+                class="auto-film"
+                autoplay
+                muted
+                loop
+                playsinline
+                preload="auto"
+                poster="assets/posters/sm05.jpg"
+                src="assets/videos/sm05.mp4"
+              ></video>
+            </div>
+            <figcaption>
+              <span><strong>Movie S5</strong> — Upwind tracking of an intermittent virtual fruit-odor plume in directional airflow.</span>
+              <a href="https://pmc-oa-opendata.s3.amazonaws.com/PMC7275712.1/pnas.1912124117.sm05.mp4" target="_blank" rel="noopener">MP4 ↗</a>
+            </figcaption>
+          </figure>
         </div>
       </div>
     </section>
 
-    <!-- Section 2: PNAS Supplementary Video Theater -->
-    <section id="movies" class="section">
+    <section id="figures" class="section">
       <div class="container">
-        <div class="section-header">
-          <div class="section-kicker">Peer-Reviewed Multimedia · Open Access (CC BY-NC-ND 4.0)</div>
-          <h2 class="section-title">PNAS Supplementary Video Theater (Movies S1–S5)</h2>
-          <p class="section-desc">
-            Stream all five high-definition supplementary movies directly from the NIH/NLM Open-Access repository, capturing live tethered Diptera steering through 3D trees, flowers, motion-parallax worlds, and turbulent virtual odor plumes.
-          </p>
-        </div>
-
-        <div class="theater-layout">
-          <div class="cinema-stage">
-            <div class="video-frame">
-              <video id="cinemaPlayer" controls preload="none" playsinline poster="assets/posters/sm01.jpg">
-                <source id="cinemaSource" src="https://pmc-oa-opendata.s3.amazonaws.com/PMC7275712.1/pnas.1912124117.sm01.mp4" type="video/mp4" />
-                Your browser does not support HTML5 MP4 video playback.
-              </video>
-            </div>
-            <div class="cinema-info">
-              <div class="cinema-meta-top">
-                <span id="cinemaBadge" class="movie-tag">Movie S1 · Live Arena Overview</span>
-                <span id="cinemaTech" class="movie-tech">1280 × 720 · 29.97 fps · H.264 · 0:59 (28.0 MB)</span>
-              </div>
-              <h3 id="cinemaTitle" class="cinema-title">MultiMoVR Arena Live Overview &amp; Active Closed-Loop Control</h3>
-              <p id="cinemaCaption" class="cinema-caption">
-                PNAS Official Legend: "MultiMoVR arena live overview showing active components with an apple fly controlling the world." Demonstrates the 32 × 60 cm 165 Hz 3-monitor IPS prism arena, 16-capillary directional wind/odor revolver, real-time wingbeat tracking, and live trajectory plotting.
-              </p>
-              <div class="cinema-links">
-                <a id="cinemaDirect" href="https://pmc-oa-opendata.s3.amazonaws.com/PMC7275712.1/pnas.1912124117.sm01.mp4" target="_blank" rel="noopener">⬇ Direct Open-Access MP4 (NIH AWS)</a>
-                <span>·</span>
-                <a id="cinemaPmc" href="https://pmc.ncbi.nlm.nih.gov/articles/instance/7275712/bin/pnas.1912124117.sm01.mp4" target="_blank" rel="noopener">View on NIH PMC</a>
-                <span>·</span>
-                <a id="cinemaPnas" href="https://www.pnas.org/doi/suppl/10.1073/pnas.1912124117/suppl_file/pnas.1912124117.sm01.mp4" target="_blank" rel="noopener">PNAS Supporting Info</a>
-              </div>
-            </div>
-          </div>
-
-          <!-- 5-Movie Playlist -->
-          <div class="playlist" role="listbox" aria-label="Supplementary Movies S1 to S5">
-            <button class="playlist-item active" type="button">
-              <div class="playlist-thumb">
-                <img src="assets/posters/sm01.jpg" alt="Movie S1: Tethered apple fly inside 16-capillary MultiMoVR arena" />
-                <span class="duration-pill">0:59</span>
-              </div>
-              <div class="playlist-meta">
-                <h4>Movie S1 · Live MultiMoVR Arena</h4>
-                <p>Physical 3-monitor 165 Hz prism arena, 16-capillary wind/odor revolver, and live apple fly control.</p>
-              </div>
-            </button>
-
-            <button class="playlist-item" type="button">
-              <div class="playlist-thumb">
-                <img src="assets/posters/sm02.jpg" alt="Movie S2: Apple fly approaching virtual 3D host tree with trajectory overlay" />
-                <span class="duration-pill">0:52</span>
-              </div>
-              <div class="playlist-meta">
-                <h4>Movie S2 · Apple Fly Tree Approach</h4>
-                <p>Synchronized wingbeat tracking, 2D trajectory plot, canopy saccades &amp; landing leg extension.</p>
-              </div>
-            </button>
-
-            <button class="playlist-item" type="button">
-              <div class="playlist-thumb">
-                <img src="assets/posters/sm03.jpg" alt="Movie S3: Mosquito, crane fly, and hovering hoverfly in 3D VR" />
-                <span class="duration-pill">1:41</span>
-              </div>
-              <div class="playlist-meta">
-                <h4>Movie S3 · Mosquito, Crane Fly &amp; Hoverfly</h4>
-                <p><em>A. aegypti</em>, <em>P. laeta</em> &amp; closed-loop WBAS speed hovering in <em>Eristalis tenax</em> at a 3D flower.</p>
-              </div>
-            </button>
-
-            <button class="playlist-item" type="button">
-              <div class="playlist-thumb">
-                <img src="assets/posters/sm04.jpg" alt="Movie S4: Side-by-side 3D motion parallax comparison in MultiMoVR" />
-                <span class="duration-pill">0:24</span>
-              </div>
-              <div class="playlist-meta">
-                <h4>Movie S4 · 3D Motion Parallax</h4>
-                <p>Differential optic expansion rates between nearby small vs 2× distant large virtual trees.</p>
-              </div>
-            </button>
-
-            <button class="playlist-item" type="button">
-              <div class="playlist-thumb">
-                <img src="assets/posters/sm05.jpg" alt="Movie S5: Apple fly tracking virtual odor plume with 16-capillary airflow" />
-                <span class="duration-pill">1:20</span>
-              </div>
-              <div class="playlist-meta">
-                <h4>Movie S5 · Virtual Odor Plume Tracking</h4>
-                <p>Closed-loop upwind anemotaxis &amp; plume casting inside a 1–10 Hz fruit volatile strip.</p>
-              </div>
-            </button>
-          </div>
-        </div>
-
-        <!-- PhD Defense Talk + Zenodo Thesis -->
-        <div class="defense-grid">
-          <div class="card">
-            <div class="section-kicker" style="margin-bottom:6px">Full Research Presentation · YouTube</div>
-            <h3 style="margin:0 0 10px;font-size:1.18rem">PhD Defense: <em>Prakruti Maye — Using Virtual Reality to Deconstruct Insect Ecology</em></h3>
-            <div id="ytDefenseStage" class="yt-stage" role="button" tabindex="0" aria-label="Play PhD Defense Video">
-              <img src="https://i.ytimg.com/vi/nvKbHqxlY7s/hqdefault.jpg" alt="PhD Defense Presentation by Pavan Kumar Kaushik" />
-              <div class="yt-play-overlay">
-                <div class="yt-play-circle">▶</div>
-                <span style="font-weight:600;font-size:0.9rem">Click to Stream PhD Defense Presentation</span>
-              </div>
-            </div>
-            <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;font-size:0.84rem">
-              <span style="color:var(--text-secondary)">Presented by <strong>Pavan Kumar Kaushik</strong> (NCBS–TIFR)</span>
-              <a href="https://www.youtube.com/watch?v=nvKbHqxlY7s" target="_blank" rel="noopener">Open on YouTube ↗</a>
-            </div>
-          </div>
-
-          <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:14px">
-            <div>
-              <div class="section-kicker" style="margin-bottom:6px">Complete Monograph &amp; Open Data</div>
-              <h3 style="margin:0 0 10px;font-size:1.18rem">Open-Access Dissertation, SI Appendix &amp; Raw HDF5 Trajectories</h3>
-              <p style="color:var(--text-secondary);font-size:0.9rem;margin:0 0 14px">
-                Every engineering schematic, calibration protocol, 16-capillary CAD assembly, and raw behavioral trial across all four Dipteran species is permanently archived under open licenses:
-              </p>
-              <ul style="margin:0;padding-left:18px;color:var(--text-secondary);font-size:0.87rem;line-height:1.75">
-                <li><strong>PhD Dissertation (Zenodo CC BY 4.0):</strong> Complete methodology, hardware calibration, and neuroethological synthesis (70.5 MB HQ PDF).</li>
-                <li><strong>PNAS SI Appendix (4.2 MB PDF):</strong> Extended Methods, Figs. S1–S2, Glossary (Table S1), and Bill of Materials (Table S2).</li>
-                <li><strong>Dryad Digital Repository (2.86 GB):</strong> 7 HDF5 trajectory datasets (<code>apple_vision.h5</code>, <code>apple_motionParallax.h5</code>, <code>apple_wind.h5</code>, <code>apple_odor.h5</code>, <code>mos_vision.h5</code>, <code>crane_vision.h5</code>, <code>hover_vision.h5</code>) + <code>MultiMoVR_Setup.zip</code>.</li>
-              </ul>
-            </div>
-            <div style="display:flex;flex-wrap:wrap;gap:9px">
-              <a class="btn btn-sm btn-primary" href="https://doi.org/10.5281/zenodo.8333399" target="_blank" rel="noopener">📖 Zenodo Thesis (8333399)</a>
-              <a class="btn btn-sm" href="https://pmc-oa-opendata.s3.amazonaws.com/PMC7275712.1/pnas.1912124117.sapp.pdf" target="_blank" rel="noopener">📑 SI Appendix PDF</a>
-              <a class="btn btn-sm" href="https://doi.org/10.5061/dryad.jq2bvq85s" target="_blank" rel="noopener">💾 Dryad .h5 Archive</a>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Section 3: Scientific Discoveries & Figures 1-4 -->
-    <section id="discoveries" class="section">
-      <div class="container">
-        <div class="section-header">
-          <div class="section-kicker">Key Neuroethological Breakthroughs</div>
-          <h2 class="section-title">Deconstructing Long-Range Multimodal Search in Flight</h2>
-          <p class="section-desc">
-            Locating a host fruit or flower from &gt;10 m (&gt;1,000× body lengths) exceeds the spatial acuity of compound eyes alone—requiring active sensory-motor fusion of 3D perspective, motion parallax, wind direction, and intermittent odor flux.
-          </p>
-        </div>
-
-        <div class="significance-box">
-          <div class="section-kicker" style="margin-bottom:4px">PNAS Significance Statement</div>
-          <p>
-            “Here, we assessed long-range search behavior in tethered flies using virtual reality. We first show that insects of multiple species can navigate to virtual 3D objects. We then show flies can employ perspective and motion parallax to distinguish size and distance amidst a complex background, and can incorporate directional airflow and odor to navigate toward distant targets. These results provide the foundation to elucidate search processes for pest management, pollination, and dispersal, and apply them to robotics and search algorithms.”
-          </p>
+        <div class="section-rule">
+          <h2>Figures</h2>
+          <span class="section-meta">Select any figure to enlarge</span>
         </div>
 
         <div class="figures-grid">
-          <article class="figure-card">
-            <div class="figure-img-wrap" data-lightbox data-caption="Fig. 1 (PNAS 2020): (A) 32-cm-wide, 60-cm-tall 165 Hz IPS prism arena with photorealistic 3D scenery and 16-capillary wind/odor delivery around the tethered insect. (B) Exploded CAD of closed-loop wind/odor revolver and 3/2 solenoid valve. (C) Stability (mean error) vs. maneuverability (SD of error) across closed-loop gain in R. pomonella.">
-              <img src="assets/figures/fig01.jpg" alt="PNAS Figure 1: MultiMoVR arena, 16-capillary revolver CAD, and closed-loop gain trade-off" />
-              <span class="zoom-hint">🔍 Click to Zoom</span>
-            </div>
-            <div class="figure-body">
-              <h3>Fig. 1 · Arena Architecture &amp; Objective Gain Calibration</h3>
-              <p>
-                Prior flying-insect VR rigs chose closed-loop gain arbitrarily. By sweeping imposed yaw turns, MultiMoVR identifies each species' optimal operating regime where <strong>stability</strong> (mean error) equals <strong>maneuverability</strong> (SD of error).
-              </p>
-              <div class="stat-row">
-                <span class="stat-chip">R. pomonella ≈ 36 deg/(deg·s)</span>
-                <span class="stat-chip">P. laeta ♂ ≈ 40</span>
-                <span class="stat-chip">A. aegypti ≈ 75</span>
-              </div>
-            </div>
-          </article>
+          <figure class="paper-figure">
+            <button type="button" class="figure-matte" data-lightbox="assets/figures/fig01.jpg" data-caption="Figure 1 — Three-screen 165 Hz arena, 16-capillary wind and odor ring, and closed-loop yaw gain calibration.">
+              <img src="assets/figures/fig01.jpg" alt="Figure 1: MultiMoVR arena, 16-capillary delivery ring, and yaw gain calibration" loading="lazy" />
+            </button>
+            <figcaption><strong>Figure 1</strong> — Three-screen 165 Hz arena, 16-capillary wind and odor ring, and closed-loop yaw gain calibration.</figcaption>
+          </figure>
 
-          <article class="figure-card">
-            <div class="figure-img-wrap" data-lightbox data-caption="Fig. 2 (PNAS 2020): Virtual trajectories across 4 Dipteran species (R. pomonella, P. laeta, A. aegypti, E. tenax), reactive distance assays from 3 m to 24 m, and motion parallax discrimination between nearby small vs. 2× distant large trees subtending identical visual angles.">
-              <img src="assets/figures/fig02.jpg" alt="PNAS Figure 2: Multi-species 3D object navigation, reactive distance, and motion parallax" />
-              <span class="zoom-hint">🔍 Click to Zoom</span>
-            </div>
-            <div class="figure-body">
-              <h3>Fig. 2 · Cross-Species Fixation, Reactive Space &amp; Motion Parallax</h3>
-              <p>
-                Apple flies, crane flies, mosquitoes, and hoverflies all navigate to 3D virtual targets amidst grass and sky. When two trees subtend identical initial angles, flies choose the closer tree using <strong>localized motion parallax</strong>, with host reactive distance extending up to <strong>24 m</strong>.
-              </p>
-              <div class="stat-row">
-                <span class="stat-chip">Fixation P = 4.69×10⁻⁷</span>
-                <span class="stat-chip">Reactive Limit: 24 m</span>
-                <span class="stat-chip">Parallax P = 0.001</span>
-              </div>
-            </div>
-          </article>
+          <figure class="paper-figure">
+            <button type="button" class="figure-matte" data-lightbox="assets/figures/fig02.jpg" data-caption="Figure 2 — Approach trajectories across four fly species, 24 m reactive distance, and motion parallax choice.">
+              <img src="assets/figures/fig02.jpg" alt="Figure 2: Multi-species approach trajectories, reactive distance, and motion parallax" loading="lazy" />
+            </button>
+            <figcaption><strong>Figure 2</strong> — Approach trajectories across four fly species, 24 m reactive distance, and motion parallax choice.</figcaption>
+          </figure>
 
-          <article class="figure-card">
-            <div class="figure-img-wrap" data-lightbox data-caption="Fig. 3 (PNAS 2020): Closed-loop 16-capillary windscapes in zero optic flow across airflow speeds (0, 1, 2, 3 m/s, 3 m/s + tree) and cardinal wind directions (open loop, easterly, northerly, westerly).">
-              <img src="assets/figures/fig03.jpg" alt="PNAS Figure 3: Response of apple flies to 3D windscapes in zero optic flow" />
-              <span class="zoom-hint">🔍 Click to Zoom</span>
-            </div>
-            <div class="figure-body">
-              <h3>Fig. 3 · Non-Visual Anemotaxis in Closed-Loop Windscapes</h3>
-              <p>
-                Even when ground optic flow is eliminated (uniform ground), the 16-capillary directional airflow revolver enables tethered flies to detect and orient coherently to 1–3 m/s easterly, northerly, and westerly windfields over large virtual scales.
-              </p>
-              <div class="stat-row">
-                <span class="stat-chip">n = 22 flies, 158 trials</span>
-                <span class="stat-chip">Zero Optic Flow</span>
-                <span class="stat-chip">Rayleigh P &lt; 0.001</span>
-              </div>
-            </div>
-          </article>
+          <figure class="paper-figure">
+            <button type="button" class="figure-matte" data-lightbox="assets/figures/fig03.jpg" data-caption="Figure 3 — Orientation to directional windscapes across wind speeds and cardinal directions without ground optic flow.">
+              <img src="assets/figures/fig03.jpg" alt="Figure 3: Orientation to closed-loop directional windscapes without optic flow" loading="lazy" />
+            </button>
+            <figcaption><strong>Figure 3</strong> — Orientation to directional windscapes across wind speeds and cardinal directions without ground optic flow.</figcaption>
+          </figure>
 
-          <article class="figure-card">
-            <div class="figure-img-wrap" data-lightbox data-caption="Fig. 4 (PNAS 2020): Decoupling visual slip, closed-loop windfield (0.2 m/s), and intermittent host-fruit odor pulses (1–10 Hz over 20 m) proves simultaneous wind direction + odor flux are required for plume tracking.">
-              <img src="assets/figures/fig04.jpg" alt="PNAS Figure 4: Multimodal virtual odor flux and windfield plume following" />
-              <span class="zoom-hint">🔍 Click to Zoom</span>
-            </div>
-            <div class="figure-body">
-              <h3>Fig. 4 · Turbulent Odor Flux Requires Directional Airflow</h3>
-              <p>
-                Decoupling sensory modalities impossible to separate in physical wind tunnels reveals that neither intermittent fruit-blend odor pulses (<code>1–10 Hz</code>) nor windfield alone retains flies in the plume—<strong>simultaneous odor flux + directional wind</strong> is essential.
-              </p>
-              <div class="stat-row">
-                <span class="stat-chip">1–10 Hz Flux Strip</span>
-                <span class="stat-chip">Wind + Odor P = 0.026</span>
-                <span class="stat-chip">n = 8 flies, 33 trials</span>
-              </div>
-            </div>
-          </article>
+          <figure class="paper-figure">
+            <button type="button" class="figure-matte" data-lightbox="assets/figures/fig04.jpg" data-caption="Figure 4 — Upwind plume tracking when intermittent fruit-odor pulses are paired with directional airflow.">
+              <img src="assets/figures/fig04.jpg" alt="Figure 4: Upwind plume tracking combining intermittent odor pulses and directional wind" loading="lazy" />
+            </button>
+            <figcaption><strong>Figure 4</strong> — Upwind plume tracking when intermittent fruit-odor pulses are paired with directional airflow.</figcaption>
+          </figure>
         </div>
       </div>
     </section>
 
-    <!-- Section 4: Modernized Software Stack & Rekkefly -->
-    <section id="architecture" class="section">
+    <section id="software" class="section">
       <div class="container">
-        <div class="section-header">
-          <div class="section-kicker">2026 Posterity Release · v2.0 Architecture</div>
-          <h2 class="section-title">Modernized for Python 3, Qt 6 &amp; Native Rekkefly Tracking</h2>
-          <p class="section-desc">
-            Originally built on Ubuntu 14.04, Python 2.7, Qt 4, and ROS 1 Kinefly, <code>World</code> now runs natively on macOS, Linux, and Windows—with zero ROS or hardware required for interactive simulation, and microsecond-latency Rust wing tracking via <a href="https://github.com/pvnkmrksk/rekkefly" target="_blank" rel="noopener">Rekkefly</a>.
-          </p>
+        <div class="section-rule">
+          <h2>Software</h2>
+          <span class="section-meta">Python 3 · Panda3D · Qt 6 · Rekkefly</span>
         </div>
 
-        <div class="screenshots-grid">
-          <div class="shot-card">
-            <img src="assets/screenshots/gui_overview.png" data-lightbox data-caption="MultiMoVR Qt 6 Control & Live Telemetry Studio: 4-quadrant real-time trajectory plots, WBAD histogram, concentric wind/heading/slip compass, valve LEDs, and native Rekkefly launcher." alt="MultiMoVR Qt 6 Control and Live Telemetry GUI" />
-            <div class="shot-caption">
-              <h3>Qt 6 Control &amp; Live Telemetry Studio (<code>multimovr-gui</code>)</h3>
-              <p>
-                Pure-Python <code>PySide6</code> + <code>pyqtgraph</code> control center featuring live 4-quadrant trajectory views, rolling wing-stroke strip charts, concentric servo/heading/slip compasses, 24 sanitized experiment presets, and one-click <strong>Rekkefly</strong> process control.
-              </p>
-            </div>
-          </div>
+        <p class="software-lead">
+          <code>World</code> runs natively on macOS, Linux, and Windows with Python 3, Panda3D, and Qt 6, pairing directly with <a href="https://github.com/pvnkmrksk/rekkefly" target="_blank" rel="noopener">Rekkefly</a> for real-time camera wingbeat tracking and offering a standalone virtual-fly mode that needs no physical rig.
+        </p>
 
-          <div class="shot-card">
-            <img src="assets/screenshots/vr_arena.png" data-lightbox data-caption="MultiMoVR Panda3D 1.10 Virtual Arena: Supports single-screen 1280×720 desktop view, panoramic 3-camera split preview, and full 4320×2560 3-monitor 165 Hz rig mode with live HUD." alt="MultiMoVR Panda3D 3D Virtual Arena with HUD" />
-            <div class="shot-caption">
-              <h3>Panda3D 1.10 Closed-Loop 3D Arena (<code>multimovr</code>)</h3>
-              <p>
-                Runs in ergonomic single-window (<code>1280×720</code>), 3-camera panoramic preview, full 3-monitor rig (<code>4320×2560 @ 165 Hz</code>), or headless CI mode—with recovered original <code>.egg</code> botanical models, procedural fallback meshes, and live telemetry HUD.
-              </p>
-            </div>
-          </div>
+        <div class="software-grid">
+          <figure class="software-shot">
+            <button type="button" class="shot-frame" data-lightbox="assets/screenshots/vr_arena.png" data-caption="Panda3D closed-loop 3D virtual arena.">
+              <img src="assets/screenshots/vr_arena.png" alt="Panda3D 3D virtual arena showing virtual apple trees" loading="lazy" />
+            </button>
+            <figcaption>Panda3D 3D virtual arena (<code>multimovr</code>)</figcaption>
+          </figure>
+
+          <figure class="software-shot">
+            <button type="button" class="shot-frame" data-lightbox="assets/screenshots/gui_overview.png" data-caption="Qt 6 experiment control and trajectory view.">
+              <img src="assets/screenshots/gui_overview.png" alt="Qt 6 experiment control and live trajectory interface" loading="lazy" />
+            </button>
+            <figcaption>Qt 6 control and trajectory view (<code>multimovr-gui</code>)</figcaption>
+          </figure>
         </div>
 
-        <div class="arch-grid">
-          <div class="arch-card">
-            <div class="arch-step">01 · WING TRACKING</div>
-            <h4>Rekkefly (Rust) + Virtual Fly</h4>
-            <p>
-              Replaces legacy ROS 1 Kinefly with <a href="https://github.com/pvnkmrksk/rekkefly" target="_blank" rel="noopener">Rekkefly</a> (~340 µs/frame morphological <code>wing_blur</code> detector) over zero-dependency <strong>UDP JSON (<code>:5601</code>)</strong> and <strong>ZMTP 3.0 ZMQ (<code>:9871</code>)</strong>—plus an autonomous Ornstein–Uhlenbeck <code>virtual_fly</code> simulator and keyboard/mouse flight.
-            </p>
+        <div class="code-sheet">
+          <div class="code-header">
+            <span>Quickstart</span>
+            <button type="button" class="text-btn" data-copy-target="quickstartCode">Copy</button>
           </div>
-          <div class="arch-card">
-            <div class="arch-step">02 · CLOSED-LOOP LAWS</div>
-            <h4>165 Hz WBAD &amp; WBAS Physics</h4>
-            <p>
-              Computes <code>WBAD = L − R + DCoffset</code> (radians) for yaw steering and <code>WBAS = L + R</code> for closed-loop hovering thrust, holding last valid stroke angles cleanly across any dropped camera frame without false turn impulses.
-            </p>
-          </div>
-          <div class="arch-card">
-            <div class="arch-step">03 · MULTIMODAL STIMULI</div>
-            <h4>3D Worlds + Wind &amp; Odor</h4>
-            <p>
-              <code>FieldGen</code> synthesizes 4-quadrant windscapes and <code>1–10 Hz</code> square-wave odor plumes across <code>1025 × 1025 m</code> worlds, driving Arduino stepper/servo capillaries and 3/2 solenoid valves (or zero-delay virtual hardware when unplugged).
-            </p>
-          </div>
-          <div class="arch-card">
-            <div class="arch-step">04 · TELEMETRY &amp; LOGS</div>
-            <h4>UDP Bus &amp; Portable CSV</h4>
-            <p>
-              Streams 165 Hz <code>multimovr.telemetry.v1</code> snapshots over localhost <code>UDP :5615</code> to the Qt 6 studio and records self-contained <code>trajectory.csv</code> + <code>metadata.json</code> sessions (with full replay of <code>.csv</code>, <code>.pickle</code>, and Dryad <code>.h5</code> files).
-            </p>
-          </div>
-        </div>
-
-        <h3 style="margin:0 0 14px;font-size:1.15rem">Built-In Experimental Paradigms (<code>exprmts/</code>)</h3>
-        <div class="paradigms-grid">
-          <div class="paradigm-card">
-            <div class="paradigm-code">--experiment lr</div>
-            <h4>Left / Right &amp; Parallax</h4>
-            <p>2-choice visual target fixation, reactive distance (3–24 m), and mirror-symmetric 3D motion parallax assays.</p>
-          </div>
-          <div class="paradigm-card">
-            <div class="paradigm-code">--experiment circ</div>
-            <h4>4-Quadrant Wind &amp; Odor</h4>
-            <p>Infinite periodic world sliced into 4 configurable windscape and intermittent odor-flux quadrants.</p>
-          </div>
-          <div class="paradigm-card">
-            <div class="paradigm-code">--experiment gain</div>
-            <h4>Objective Gain Sweep</h4>
-            <p>Imposes geometric/arithmetic yaw turn sweeps across gains <code>[1..96]</code> to quantify stability vs. maneuverability.</p>
-          </div>
-          <div class="paradigm-card">
-            <div class="paradigm-code">--experiment maze</div>
-            <h4>Multi-Object Canopy</h4>
-            <p>Dense multi-tree spatial arrays testing foreground segmentation, obstacle avoidance, and path selection.</p>
-          </div>
-          <div class="paradigm-card">
-            <div class="paradigm-code">--experiment pf</div>
-            <h4>Pulse-Frequency Assay</h4>
-            <p>Ordered or randomized pre/stim/post stimulus trains sweeping packet frequencies from <code>0.032–16 Hz</code>.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Section 5: Quickstart & Hardware BOM -->
-    <section id="quickstart" class="section">
-      <div class="container">
-        <div class="section-header">
-          <div class="section-kicker">Run in 30 Seconds · macOS · Linux · Windows</div>
-          <h2 class="section-title">Quickstart &amp; Open-Hardware Bill of Materials</h2>
-          <p class="section-desc">
-            Try the complete 3D arena and live Qt 6 telemetry studio on any laptop with zero hardware, or pair with Rekkefly and the $473 open-source 16-capillary wind/odor delivery rig.
-          </p>
-        </div>
-
-        <div class="quickstart-grid">
-          <div>
-            <div class="code-tabs" role="tablist">
-              <button class="code-tab active" data-tab="tab-standalone" type="button">1. Standalone / Virtual Fly</button>
-              <button class="code-tab" data-tab="tab-rekkefly" type="button">2. With Rekkefly Tracker</button>
-              <button class="code-tab" data-tab="tab-hardware" type="button">3. Rig &amp; Hardware CLI</button>
-            </div>
-
-            <div id="tab-standalone" class="code-panel active">
-              <button class="copy-btn" data-copy-target="code-standalone" type="button">Copy</button>
-              <pre id="code-standalone" class="code-block"><code># Clone and install with uv (or: pip install -e .)
-git clone https://github.com/pvnkmrksk/World.git
-cd World
+          <pre id="quickstartCode"><code>git clone https://github.com/pvnkmrksk/World.git &amp;&amp; cd World
 uv sync
-
-# Launch the modernized Qt 6 Control &amp; Live Telemetry GUI
 uv run multimovr-gui
-
-# Or launch the 3D arena directly with an autonomous closed-loop virtual fly!
-uv run multimovr --tracker virtual_fly --display panoramic --experiment lr</code></pre>
-            </div>
-
-            <div id="tab-rekkefly" class="code-panel">
-              <button class="copy-btn" data-copy-target="code-rekkefly" type="button">Copy</button>
-              <pre id="code-rekkefly" class="code-block"><code># Terminal 1: Start Rekkefly (live camera OR built-in synthetic flapping fly --demo)
-# Install Rekkefly from: https://github.com/pvnkmrksk/rekkefly
-rekkefly --demo --zmq-port 9871 --udp-target 127.0.0.1:5601
-
-# Terminal 2: Start MultiMoVR connected to Rekkefly (UDP :5601 + ZMQ :9871)
-uv run multimovr --tracker rekkefly --display single --config GUI/jsonFiles/phase2/appleF_apple.json
-
-# Or click "Launch Rekkefly" directly inside `uv run multimovr-gui`!</code></pre>
-            </div>
-
-            <div id="tab-hardware" class="code-panel">
-              <button class="copy-btn" data-copy-target="code-hardware" type="button">Copy</button>
-              <pre id="code-hardware" class="code-block"><code># Full 3-monitor 165 Hz IPS prism arena (4320×2560) with Arduino wind/odor rig
-uv run multimovr --tracker rekkefly --display rig --config GUI/jsonFiles/VR.json
-
-# Calibrate 16-capillary stepper revolver, 3/2 solenoid odor valves &amp; flow sensor
-uv run multimovr-turn --angle 90
-uv run multimovr-valve --valve 1 --state 1
-uv run multimovr-flow
-
-# Headless offscreen test suite (Panda3D offscreen + Qt offscreen + Rekkefly loopback)
-QT_QPA_PLATFORM=offscreen uv run pytest -v</code></pre>
-            </div>
-
-            <div class="card" style="margin-top:18px;padding:16px 18px">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
-                <div>
-                  <strong style="font-size:0.95rem">Looking for the next-generation Unity VR platform?</strong>
-                  <p style="margin:3px 0 0;font-size:0.84rem;color:var(--text-secondary)">
-                    Explore <strong>MATREX VR</strong> for parametric 3D-printable modules and 6-axis force-torque neuroethology.
-                  </p>
-                </div>
-                <a class="btn btn-sm" href="https://github.com/pvnkmrksk/matrexVR" target="_blank" rel="noopener">MATREX VR ↗</a>
-              </div>
-            </div>
-          </div>
-
-          <div class="card">
-            <h3 style="margin:0 0 10px;font-size:1.08rem">Core Rig Bill of Materials (~$473 USD)</h3>
-            <table class="bom-table">
-              <thead>
-                <tr><th>Subsystem</th><th>Specification</th><th>USD</th></tr>
-              </thead>
-              <tbody>
-                <tr><td>3D Arena Frame</td><td>1 m³ 20×20 mm aluminum profile + brackets</td><td>$88</td></tr>
-                <tr><td>Wing-Tracking Camera</td><td>IR-modified Sony PS3 Eye (187 fps) + 5–50 mm C-mount + Osram SFH 4550 IR LEDs</td><td>$27</td></tr>
-                <tr><td>Tether Manipulator</td><td>4-way DSLR macro rail + ball head + 3D-printed tether</td><td>$32</td></tr>
-                <tr><td>16-Capillary Wind</td><td>uStepper closed-loop NEMA 17 + Arduino Uno + 3D-printed revolver</td><td>$114</td></tr>
-                <tr><td>Fast Odor Delivery</td><td>Landefeld M3M5 ES 24V 3/2 solenoid valve + CNC PEEK bottles + MOSFET/tubing</td><td>$212</td></tr>
-                <tr class="bom-total"><td>Core Arena Subtotal</td><td>Excludes 3× 165 Hz ASUS PG279Q IPS monitors &amp; GPU PC ($6,495)</td><td>$473</td></tr>
-              </tbody>
-            </table>
-          </div>
+uv run multimovr --tracker virtual_fly</code></pre>
         </div>
       </div>
     </section>
 
-    <!-- Section 6: Citation -->
-    <section id="citation" class="section">
+    <section id="citation" class="section section-last">
       <div class="container">
-        <div class="section-header">
-          <div class="section-kicker">Academic Attribution</div>
-          <h2 class="section-title">Cite MultiMoVR &amp; the PNAS Study</h2>
-          <p class="section-desc">
-            If you use MultiMoVR (<code>World</code>), its stimulus generators, or the Dryad datasets in your research, please cite the peer-reviewed 2020 <em>PNAS</em> article:
-          </p>
+        <div class="section-rule">
+          <h2>Citation</h2>
+          <button type="button" class="text-btn" data-copy-target="bibtexCode">Copy BibTeX</button>
         </div>
 
-        <div style="position:relative">
-          <button class="copy-btn" data-copy-target="bibtexBlock" type="button">Copy BibTeX</button>
-          <pre id="bibtexBlock" class="code-block"><code>@article{kaushik2020characterizing,
+        <pre id="bibtexCode" class="bibtex-sheet"><code>@article{kaushik2020characterizing,
   title     = {Characterizing long-range search behavior in {Diptera} using complex {3D} virtual environments},
   author    = {Kaushik, Pavan Kumar and Renz, Marian and Olsson, Shannon B.},
   journal   = {Proceedings of the National Academy of Sciences},
@@ -600,45 +275,41 @@ QT_QPA_PLATFORM=offscreen uv run pytest -v</code></pre>
   number    = {22},
   pages     = {12201--12207},
   year      = {2020},
-  month     = jun,
-  publisher = {National Academy of Sciences},
-  issn      = {0027-8424},
   doi       = {10.1073/pnas.1912124117},
-  url       = {https://doi.org/10.1073/pnas.1912124117},
-  pmid      = {32424090},
   pmcid     = {PMC7275712}
 }</code></pre>
-        </div>
       </div>
     </section>
   </main>
 
-  <!-- Lightbox Modal -->
-  <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="Enlarged Figure View">
-    <button id="lightboxClose" class="lightbox-close" type="button" aria-label="Close">✕</button>
-    <div class="lightbox-inner">
-      <img id="lightboxImg" src="" alt="Enlarged scientific figure" />
-      <div id="lightboxCap" class="lightbox-caption"></div>
-    </div>
-  </div>
-
-  <!-- Footer -->
   <footer class="site-footer">
     <div class="container footer-inner">
-      <div>
-        <strong style="color:var(--text-primary)">MultiMoVR (<code>World</code>)</strong> · Code licensed under MIT · PNAS figures &amp; movies © 2020 Kaushik, Renz &amp; Olsson (CC BY-NC-ND 4.0).
-      </div>
-      <div style="display:flex;gap:16px;flex-wrap:wrap">
-        <a href="https://pvnkmrksk.github.io/World/">Website</a>
-        <a href="https://github.com/pvnkmrksk/World" target="_blank" rel="noopener">GitHub</a>
-        <a href="https://github.com/pvnkmrksk/rekkefly" target="_blank" rel="noopener">Rekkefly</a>
-        <a href="https://github.com/pvnkmrksk/matrexVR" target="_blank" rel="noopener">MATREX VR</a>
-        <a href="https://doi.org/10.1073/pnas.1912124117" target="_blank" rel="noopener">PNAS Paper</a>
+      <nav class="footer-links" aria-label="Archival resources">
+        <a href="https://doi.org/10.1073/pnas.1912124117" target="_blank" rel="noopener">PNAS (10.1073/pnas.1912124117)</a>
+        <span aria-hidden="true">·</span>
         <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC7275712/" target="_blank" rel="noopener">PMC7275712</a>
-        <a href="https://doi.org/10.5061/dryad.jq2bvq85s" target="_blank" rel="noopener">Dryad</a>
-      </div>
+        <span aria-hidden="true">·</span>
+        <a href="https://pvnkmrksk.github.io/World/">Website (pvnkmrksk.github.io/World)</a>
+        <span aria-hidden="true">·</span>
+        <a href="https://doi.org/10.5061/dryad.jq2bvq85s" target="_blank" rel="noopener">Dryad Dataset</a>
+        <span aria-hidden="true">·</span>
+        <a href="https://doi.org/10.5281/zenodo.8333399" target="_blank" rel="noopener">PhD Thesis (Zenodo)</a>
+        <span aria-hidden="true">·</span>
+        <a href="https://www.youtube.com/watch?v=nvKbHqxlY7s" target="_blank" rel="noopener">PhD Talk (YouTube)</a>
+      </nav>
+      <p class="footer-note">
+        Source code under MIT License. Figures and supplementary films © 2020 Kaushik, Renz &amp; Olsson (CC BY-NC-ND 4.0).
+      </p>
     </div>
   </footer>
+
+  <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="Media viewer" hidden>
+    <div class="lightbox-bar">
+      <span id="lightboxCaption" class="lightbox-caption"></span>
+      <button type="button" id="lightboxClose" class="lightbox-close">Close</button>
+    </div>
+    <div class="lightbox-stage" id="lightboxStage"></div>
+  </div>
 
   <script src="app.js"></script>
 </body>
