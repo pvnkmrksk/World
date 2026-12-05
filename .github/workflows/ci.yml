@@ -30,7 +30,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libegl1 \
+            libegl-mesa0 \
             libgl1 \
+            libgl1-mesa-dri \
             libglx-mesa0 \
             libxkbcommon-x11-0 \
             libxcb-cursor0 \

@@ -123,6 +123,9 @@ class MyApp(ShowBase):
 
         if self.headless:
             loadPrcFileData("", "window-type offscreen")
+            loadPrcFileData("", "framebuffer-hardware #f")
+            loadPrcFileData("", "aux-display p3headlessgl")
+            loadPrcFileData("", "aux-display p3tinydisplay")
             loadPrcFileData("", "audio-library-name null")
         loadPrcFileData("", f"win-size {win_w} {win_h}")
         loadPrcFileData("", "want-pstats false")

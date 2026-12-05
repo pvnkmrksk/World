@@ -26,6 +26,9 @@ class SkySphereGenerator(ShowBase):
     def __init__(self, sky_dir: str | Path, output_bam: str | Path | None = None, headless: bool = True):
         if headless:
             loadPrcFileData("", "window-type offscreen")
+            loadPrcFileData("", "framebuffer-hardware #f")
+            loadPrcFileData("", "aux-display p3headlessgl")
+            loadPrcFileData("", "aux-display p3tinydisplay")
             loadPrcFileData("", "audio-library-name null")
         super().__init__()
 
