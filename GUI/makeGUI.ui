@@ -2096,7 +2096,7 @@
              <string>Servo Angle</string>
             </property>
            </widget>
-           <widget class="QwtCompass" name="compassServo">
+           <widget class="CompassWidget" name="compassServo">
             <property name="geometry">
              <rect>
               <x>357</x>
@@ -2104,18 +2104,6 @@
               <width>340</width>
               <height>240</height>
              </rect>
-            </property>
-            <property name="readOnly">
-             <bool>true</bool>
-            </property>
-            <property name="lineWidth">
-             <number>4</number>
-            </property>
-            <property name="frameShadow">
-             <enum>QwtDial::Raised</enum>
-            </property>
-            <property name="direction">
-             <enum>QwtDial::CounterClockwise</enum>
             </property>
            </widget>
            <widget class="QWidget" name="gridLayoutWidget_2">
@@ -2148,7 +2136,7 @@
              <enum>QLCDNumber::Flat</enum>
             </property>
            </widget>
-           <widget class="QwtCompass" name="compassHeading">
+           <widget class="CompassWidget" name="compassHeading">
             <property name="geometry">
              <rect>
               <x>446</x>
@@ -2156,15 +2144,6 @@
               <width>160</width>
               <height>191</height>
              </rect>
-            </property>
-            <property name="readOnly">
-             <bool>true</bool>
-            </property>
-            <property name="lineWidth">
-             <number>4</number>
-            </property>
-            <property name="direction">
-             <enum>QwtDial::CounterClockwise</enum>
             </property>
            </widget>
            <widget class="QLabel" name="stateLabel">
@@ -2193,7 +2172,7 @@
              <string>None</string>
             </property>
            </widget>
-           <widget class="QwtCompass" name="compassSlip">
+           <widget class="CompassWidget" name="compassSlip">
             <property name="geometry">
              <rect>
               <x>480</x>
@@ -2201,15 +2180,6 @@
               <width>91</width>
               <height>121</height>
              </rect>
-            </property>
-            <property name="readOnly">
-             <bool>true</bool>
-            </property>
-            <property name="lineWidth">
-             <number>4</number>
-            </property>
-            <property name="direction">
-             <enum>QwtDial::CounterClockwise</enum>
             </property>
            </widget>
            <widget class="QLabel" name="label_32">
@@ -2343,7 +2313,7 @@
              <enum>QSlider::NoTicks</enum>
             </property>
            </widget>
-           <widget class="KLed" name="odourLed">
+           <widget class="LedIndicator" name="odourLed">
             <property name="geometry">
              <rect>
               <x>280</x>
@@ -2351,12 +2321,6 @@
               <width>231</width>
               <height>31</height>
              </rect>
-            </property>
-            <property name="shape">
-             <enum>KLed::Rectangular</enum>
-            </property>
-            <property name="darkFactor">
-             <number>307</number>
             </property>
            </widget>
            <widget class="QWidget" name="gridLayoutWidget">
@@ -2411,23 +2375,17 @@
             </property>
             <layout class="QGridLayout" name="replayTrajectoryLayout"/>
            </widget>
-           <widget class="KLed" name="replayOdourLed">
+           <widget class="LedIndicator" name="replayOdourLed">
             <property name="geometry">
              <rect>
               <x>0</x>
               <y>0</y>
               <width>701</width>
-              <height>16</height>
+              <height>26</height>
              </rect>
             </property>
-            <property name="shape">
-             <enum>KLed::Rectangular</enum>
-            </property>
-            <property name="darkFactor">
-             <number>307</number>
-            </property>
            </widget>
-           <widget class="QwtCompass" name="compassServo_2">
+           <widget class="CompassWidget" name="compassServo_2">
             <property name="geometry">
              <rect>
               <x>690</x>
@@ -2435,18 +2393,6 @@
               <width>340</width>
               <height>240</height>
              </rect>
-            </property>
-            <property name="readOnly">
-             <bool>true</bool>
-            </property>
-            <property name="lineWidth">
-             <number>4</number>
-            </property>
-            <property name="frameShadow">
-             <enum>QwtDial::Raised</enum>
-            </property>
-            <property name="direction">
-             <enum>QwtDial::CounterClockwise</enum>
             </property>
            </widget>
            <widget class="QPushButton" name="clearPlot_2">
@@ -2491,26 +2437,21 @@
  </widget>
  <customwidgets>
   <customwidget>
-   <class>QwtCompass</class>
-   <extends>QwtDial</extends>
-   <header>qwt_compass.h</header>
+   <class>CompassWidget</class>
+   <extends>QWidget</extends>
+   <header>GUI.widgets</header>
   </customwidget>
   <customwidget>
-   <class>QwtDial</class>
+   <class>LedIndicator</class>
    <extends>QWidget</extends>
-   <header>qwt_dial.h</header>
-  </customwidget>
-  <customwidget>
-   <class>KLed</class>
-   <extends>QWidget</extends>
-   <header>kled.h</header>
+   <header>GUI.widgets</header>
   </customwidget>
  </customwidgets>
  <resources/>
  <connections>
   <connection>
    <sender>replayWorld</sender>
-   <signal>clicked(bool)</signal>
+   <signal>toggled(bool)</signal>
    <receiver>frameRecord</receiver>
    <slot>setEnabled(bool)</slot>
    <hints>
@@ -2526,7 +2467,7 @@
   </connection>
   <connection>
    <sender>imposeStimulus</sender>
-   <signal>clicked(bool)</signal>
+   <signal>toggled(bool)</signal>
    <receiver>groupBox</receiver>
    <slot>setEnabled(bool)</slot>
    <hints>
@@ -2542,7 +2483,7 @@
   </connection>
   <connection>
    <sender>frameRecord</sender>
-   <signal>clicked(bool)</signal>
+   <signal>toggled(bool)</signal>
    <receiver>groupBox_2</receiver>
    <slot>setEnabled(bool)</slot>
    <hints>
@@ -2558,7 +2499,7 @@
   </connection>
   <connection>
    <sender>loadOdour</sender>
-   <signal>clicked(bool)</signal>
+   <signal>toggled(bool)</signal>
    <receiver>groupBox_3</receiver>
    <slot>setEnabled(bool)</slot>
    <hints>
@@ -2574,7 +2515,7 @@
   </connection>
   <connection>
    <sender>useOdourMask</sender>
-   <signal>clicked(bool)</signal>
+   <signal>toggled(bool)</signal>
    <receiver>groupBox_6</receiver>
    <slot>setEnabled(bool)</slot>
    <hints>
@@ -2590,7 +2531,7 @@
   </connection>
   <connection>
    <sender>loadWind</sender>
-   <signal>clicked(bool)</signal>
+   <signal>toggled(bool)</signal>
    <receiver>groupBox_10</receiver>
    <slot>setEnabled(bool)</slot>
    <hints>
@@ -2606,7 +2547,7 @@
   </connection>
   <connection>
    <sender>loadWind</sender>
-   <signal>clicked(bool)</signal>
+   <signal>toggled(bool)</signal>
    <receiver>windQuad</receiver>
    <slot>setEnabled(bool)</slot>
    <hints>
@@ -2622,7 +2563,7 @@
   </connection>
   <connection>
    <sender>loadWind</sender>
-   <signal>clicked(bool)</signal>
+   <signal>toggled(bool)</signal>
    <receiver>label_8</receiver>
    <slot>setEnabled(bool)</slot>
    <hints>
@@ -2638,7 +2579,7 @@
   </connection>
   <connection>
    <sender>loadWind</sender>
-   <signal>clicked(bool)</signal>
+   <signal>toggled(bool)</signal>
    <receiver>label_152</receiver>
    <slot>setEnabled(bool)</slot>
    <hints>
@@ -2686,7 +2627,7 @@
   </connection>
   <connection>
    <sender>loadWind</sender>
-   <signal>clicked(bool)</signal>
+   <signal>toggled(bool)</signal>
    <receiver>windSpeed</receiver>
    <slot>setEnabled(bool)</slot>
    <hints>
@@ -2702,7 +2643,7 @@
   </connection>
   <connection>
    <sender>loadWorld</sender>
-   <signal>clicked(bool)</signal>
+   <signal>toggled(bool)</signal>
    <receiver>groupBox_7</receiver>
    <slot>setEnabled(bool)</slot>
    <hints>
@@ -2750,7 +2691,7 @@
   </connection>
   <connection>
    <sender>loadWind</sender>
-   <signal>clicked(bool)</signal>
+   <signal>toggled(bool)</signal>
    <receiver>windQuadOpen</receiver>
    <slot>setEnabled(bool)</slot>
    <hints>
@@ -2766,7 +2707,7 @@
   </connection>
   <connection>
    <sender>loadWind</sender>
-   <signal>clicked(bool)</signal>
+   <signal>toggled(bool)</signal>
    <receiver>label_31</receiver>
    <slot>setEnabled(bool)</slot>
    <hints>
