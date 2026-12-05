@@ -1,289 +1,171 @@
-from helping.importHelper import *
+"""3D Sky, Terrain, and Object scene-graph builders for MultiMoVR."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from panda3d.core import (
+    AmbientLight,
+    CompassEffect,
+    DirectionalLight,
+    Filename,
+    NodePath,
+    Vec3,
+    Vec4,
+)
+
+from classes.assets import AssetResolver, safe_cache_bam_path
 
 
-from panda3d.core import TextureStage
+class Sky:
+    """Loads and attaches the 3D skysphere or sky-dome."""
 
-class Sky():
-
-    def __init__(self, showbase):
+    def __init__(self, showbase: Any):
         self.sb = showbase
+        self.resolver = AssetResolver(showbase)
+        self.skysphere: NodePath | None = None
 
-    def createSky(self, loadNullModels=parameters["loadNullModels"],loadNullSky=parameters["loadNullSky"],loadNullGrass=parameters["loadNullGrass"], skyMapNull=parameters["skyMapNull"],skyMap=parameters["skyMap"],
-                 maxDistance=parameters["maxDistance"],humanDisplay=parameters["humanDisplay"]):
-        """
-        load fog
-        load sky
-        setup lights
-        Returns:
+    def createSky(
+        self,
+        loadNullModels: bool | None = None,
+        loadNullSky: bool | None = None,
+        loadNullGrass: bool | None = None,
+        skyMapNull: str | None = None,
+        skyMap: str | None = None,
+        maxDistance: float | None = None,
+        humanDisplay: bool | None = None,
+    ) -> NodePath:
+        params = getattr(self.sb, "parameters", {})
+        use_null = bool(params.get("loadNullSky", False) if loadNullSky is None else loadNullSky)
+        if loadNullModels:
+            use_null = True
+        null_path = str(params.get("skyMapNull", "models/sky_null.egg") if skyMapNull is None else skyMapNull)
+        sky_path = str(params.get("skyMap", "models/sky.egg") if skyMap is None else skyMap)
+        max_dist = float(params.get("maxDistance", 9999.0) if maxDistance is None else maxDistance)
 
-        """
-        # Fog to hide a performance tweak:
-        # What is happening?
-        # colour = (0.0, 0.0, 0.0)
-        # expfog = Fog("scene-wide-fog")
-        # expfog.setColor(*colour)
-        # expfog.setExpDensity(0.004)
-        # self.sb.render.setFog(expfog)
-        # self.sb.setBackgroundColor(*colour)
-
-        # Our sky
-
-        if loadNullSky:  # if null, then create uniform back and sky
-
-            # pass #todo. buttonify
-            self.skysphere = self.sb.loader.loadModel(skyMapNull)
+        if use_null:
+            self.skysphere = self.resolver.load_sky(null_path, is_null=True)
+            self.skysphere.setScale(min(9000.0, max(65.0, max_dist)))
+            self.skysphere.setZ(-3.0)
         else:
-            # self.skysphere = self.sb.loader.loadModel(skyMap)
-            self.skysphere = self.sb.loader.loadModel('models/sky.egg')
-            #
-            # self.skysphere = self.sb.loader.loadModel(skyMapNull)
+            # Honour explicit cubemap .bam skyboxes (ame_siege.bam, ame_desert.bam, ely_hills)
+            is_cubemap_bam = sky_path.lower().endswith(".bam") or "hills" in sky_path.lower()
+            self.skysphere = self.resolver.load_sky(sky_path, is_null=False)
+            if is_cubemap_bam:
+                self.skysphere.setBin("background", 1)
+                self.skysphere.setDepthWrite(False)
+                self.skysphere.setLightOff()
+                self.skysphere.setScale(min(9000.0, max(500.0, max_dist)))
+            else:
+                self.skysphere.setScale(min(9000.0, max(65.0, max_dist)))
+                self.skysphere.setZ(-3.0)
 
         self.skysphere.setEffect(CompassEffect.make(self.sb.render))
-        self.skysphere.setScale(parameters["maxDistance"])  # bit less than "far"
-        self.skysphere.setZ(-3)
-        print 'using sky\n\n\n'
-        # self.skysphere.setH(45)
-
         self.skysphere.reparentTo(self.sb.render)
-        # NOT render - you'll fly through the sky!:
-
-    def  createSky_(self,maxDistance=parameters["maxDistance"],loadNullSky=parameters["loadNullSky"],skyMapNull=parameters["skyMapNull"]):
-        # self.skysphere = self.sb.loader.loadModel("models/solar_sky_sphere")
-        # self.sky_tex = self.sb.loader.loadTexture("models/stars_1k_tex.jpg")
-        # self.skysphere.setTexture(self.sky_tex, 1)
-        #
-        # self.skysphere.setEffect(CompassEffect.make(self.sb.render))
-        # self.skysphere.setScale(maxDistance)  # bit less than "far"
-        # self.skysphere.setZ(-3)
-        # self.skysphere.reparentTo(self.sb.render)
-
-        if loadNullSky:  # if null, then create uniform back and sky
-
-            # pass #todo. buttonify
-            self.skysphere = self.sb.loader.loadModel(skyMapNull)
-            self.skysphere.setEffect(CompassEffect.make(self.sb.render))
-            self.skysphere.setScale(maxDistance)  # bit less than "far"
-            self.skysphere.setZ(-3)
-
-            # self.skysphere.setH(45)
-
-            self.skysphere.reparentTo(self.sb.render)
-
-        else:
-            self.skysphere = self.sb.loader.loadModel(parameters['skyMap'])
-            self.skysphere.setBin('background', 1)
-            self.skysphere.setDepthWrite(0)
-            self.skysphere.setPos(0,0,0)
+        return self.skysphere
 
 
-            self.skysphere.setPos((513,513,0))
-            self.skysphere.setTexPos(TextureStage.getDefault(),(-513,-513,1000))
+class Terrain:
+    """Configures symmetrical arena lighting and builds the shifted terrain NodePath."""
 
-            #don't change it here, do it in bam generator
-            # self.skysphere.setTexHpr(TextureStage.getDefault(),(-513,-513,0))
-
-            self.skysphere.setScale(9000)  # bit less than "far"
-            self.skysphere.setEffect(CompassEffect.make(self.sb.render))
-            self.skysphere.reparentTo(self.sb.render)
-
-
-
-
-class Terrain():
-    """
-    handles the terrain
-    """
-
-    # def __init__(self, showbase):
-    #     #todo we have to make the lighting symetrical the
-    #     # shadows make one region darker htan the other
-    #     self.sb = showbase
-    #     # Our lighting
-    #     self.ambientLight = AmbientLight("ambientLight")
-    #     self.ambientLight.setColor(Vec4(0.3, 0.3, 0.3, 1))
-    #     self.ambientNode = self.sb.render.attachNewNode(self.ambientLight)
-    #     #
-    #     # self.directionalLight = DirectionalLight("directionalLight")
-    #     # self.directionalLight.setDirection(Vec3(-1, 1, -1))
-    #     # self.directionalLight.setColor(Vec4(1, 1, 1, 1))
-    #     # self.directionalLight.setSpecularColor(Vec4(1, 1, 1, 1))
-    #     # self.directNode = self.sb.render.attachNewNode(self.directionalLight)
-    #     #
-    #     directionalLight2 = DirectionalLight("directionalLight2")
-    #     directionalLight2.setDirection(Vec3(-1, 1, -1))
-    #     directionalLight2.setColor(Vec4(1, 1, 1, 1))
-    #     directionalLight2.setSpecularColor(Vec4(1, 1, 1, 1))
-    #
-    #     # #
-    #     directionalLight3 = DirectionalLight("directionalLight3")
-    #     directionalLight3.setDirection(Vec3(1, 1, -1))
-    #     directionalLight3.setColor(Vec4(1, 1, 1, 1))
-    #     directionalLight3.setSpecularColor(Vec4(1, 1, 1, 1))
-    #
-    #     # directionalLight4 = DirectionalLight("directionalLight4")
-    #     # directionalLight4.setDirection(Vec3(1, 1, -1))
-    #     # directionalLight4.setColor(Vec4(1, 1, 1, 1))
-    #     # directionalLight4.setSpecularColor(Vec4(1, 1, 1, 1))
-    #     #
-    #     self.sb.render.setLight(self.ambientNode)
-    #     # self.sb.render.setLight(self.directNode)
-    #     self.sb.render.setLight(self.sb.render.attachNewNode(directionalLight2))
-    #     self.sb.render.setLight(self.sb.render.attachNewNode(directionalLight3))
-    #     # self.sb.render.setLight(self.sb.render.attachNewNode(directionalLight4))
-
-
-    def __init__(self, showbase):
-        # todo we have to make the lighting symetrical the
-        # shadows make one region darker htan the other
+    def __init__(self, showbase: Any):
         self.sb = showbase
-        # Our lighting
+        self.resolver = AssetResolver(showbase)
+        self.terrain: NodePath | None = None
+
         self.ambientLight = AmbientLight("ambientLight")
-        self.ambientLight.setColor(Vec4(0.3, 0.3, 0.3, 1))
+        self.ambientLight.setColor(Vec4(0.36, 0.36, 0.36, 1.0))
         self.ambientNode = self.sb.render.attachNewNode(self.ambientLight)
-        #
-        # self.directionalLight = DirectionalLight("directionalLight")
-        # self.directionalLight.setDirection(Vec3(-1, 1, -1))
-        # self.directionalLight.setColor(Vec4(1, 1, 1, 1))
-        # self.directionalLight.setSpecularColor(Vec4(1, 1, 1, 1))
-        # self.directNode = self.sb.render.attachNewNode(self.directionalLight)
-        #
+
         directionalLight2 = DirectionalLight("directionalLight2")
-        directionalLight2.setDirection(Vec3(-1, 1, -1))
-        directionalLight2.setColor(Vec4(1, 1, 1, 1))
-        directionalLight2.setSpecularColor(Vec4(1, 1, 1, 1))
+        directionalLight2.setDirection(Vec3(-1.0, 1.0, -1.0))
+        directionalLight2.setColor(Vec4(0.85, 0.85, 0.82, 1.0))
+        directionalLight2.setSpecularColor(Vec4(0.6, 0.6, 0.6, 1.0))
 
-        # #
         directionalLight3 = DirectionalLight("directionalLight3")
-        directionalLight3.setDirection(Vec3(1, 1, -1))
-        directionalLight3.setColor(Vec4(1, 1, 1, 1))
-        directionalLight3.setSpecularColor(Vec4(1, 1, 1, 1))
+        directionalLight3.setDirection(Vec3(1.0, 1.0, -1.0))
+        directionalLight3.setColor(Vec4(0.85, 0.85, 0.82, 1.0))
+        directionalLight3.setSpecularColor(Vec4(0.6, 0.6, 0.6, 1.0))
 
-        # directionalLight4 = DirectionalLight("directionalLight4")
-        # directionalLight4.setDirection(Vec3(1, 1, -1))
-        # directionalLight4.setColor(Vec4(1, 1, 1, 1))
-        # directionalLight4.setSpecularColor(Vec4(1, 1, 1, 1))
-        #
         self.sb.render.setLight(self.ambientNode)
-        # self.sb.render.setLight(self.directNode)
         self.sb.render.setLight(self.sb.render.attachNewNode(directionalLight2))
         self.sb.render.setLight(self.sb.render.attachNewNode(directionalLight3))
-        # self.sb.render.setLight(self.sb.render.attachNewNode(directionalLight4))
 
-    def initTerrain(self, modelHeightMap = parameters["modelHeightMap"], modelTextureMapNull = parameters["modelTextureMapNull"],
-                    modelTextureMap = parameters["modelTextureMap"], loadNullModels = parameters["loadNullModels"],loadNullGrass=parameters["loadNullGrass"], worldSize = parameters["worldSize"]):
-        """
-        loads terrain-model, translates it and dumps it into bam-file
-        :param modelHeightMap:
-        :param modelTextureMapNull:
-        :param modelTextureMap: filepath of terrain-model
-        :param loadNullModels:
-        :param worldSize: length/width of terrain-model, important for shift-translate
-        :return:
-        """
-        # self.terrain = GeoMipTerrain("worldTerrain")  # create a self.terrain
-        # self.terrain.setHeightfield(modelHeightMap)  # set the height map
-        # if loadNullModels:  # if null, then create uniform back and sky
-        #     self.terrain.setColorMap(modelTextureMapNull)  # set the colour map
-        # else:
-        #     self.terrain.setColorMap(modelTextureMap)
-        #     # try:
-        #     #     self.tex = self.loader.loadTexture(parameters["modelTextureMap"])
-        #     #     # self.tex.setMinfilter(SamplerState.FT_linear)
-        #     #     # self.tex.setMinfilter(SamplerState.FT_linear_mipmap_linear)
-        #     #     print "texture successfully loaded"
-        #     #
-        #     # except:
-        #     #     print "Texture loading failed"
-        #     # try:
-        #     #     self.terrain.setColorMap(self.tex)  # set the colour map
-        #     #     print "Texture successfully applied"
-        #     # except:
-        #     #     print "Applying texture failed"
-        # self.terrain.setBruteforce(True)  # level of detail
-        # self.root = self.terrain.getRoot()  # capture root
-        # self.root.reparentTo(self.sb.render)  # render from root
-        # self.root.setSz(0.2)  # maximum height
-        # self.terrain.generate()  # generate
+    def initTerrain(
+        self,
+        modelHeightMap: str | None = None,
+        modelTextureMapNull: str | None = None,
+        modelTextureMap: str | None = None,
+        loadNullModels: bool | None = None,
+        loadNullGrass: bool | None = None,
+        worldSize: float | None = None,
+    ) -> NodePath:
+        params = getattr(self.sb, "parameters", {})
+        use_null = bool(params.get("loadNullGrass", False) if loadNullGrass is None else loadNullGrass)
+        if loadNullModels:
+            use_null = True
+        tex_map = str(
+            params.get("modelTextureMap", "models/grass_a.egg")
+            if modelTextureMap is None
+            else modelTextureMap
+        )
+        null_map = str(
+            params.get("modelTextureMapNull", "models/3D_Models/terrain/terrain_null.egg")
+            if modelTextureMapNull is None
+            else modelTextureMapNull
+        )
+        w_size = float(params.get("worldSize", 1025) if worldSize is None else worldSize)
+        shift = ((w_size - 1.0) / 2.0) + 1.0
 
-        # todo: fix the terrain shift bug
-        # terrain shift bug: origin of .egg-file from blender is centerpoint, not 0/0/0-corner
-        # because of that, terrain is shifted relative to player
-        # problem of translating terrain: myApp line 433 in playerLoader
-        # self.player.setPos(self.ex.world, position) will set position relative to terrain origin, which is centerpoint
-        # so: 129/129/3 will be 258/258/3 etc.
-        # solutions:
-        # 1. below, load terrain, translate it, write bam file which will have the correct origin, load that
-        # 2. translate terrain and don't set positions relative to terrain
-        shift = ((worldSize-1)/2)+1
-        print "shift:", shift
+        mesh = self.resolver.load_terrain(
+            null_map if use_null else tex_map, world_size=w_size, is_null=use_null
+        )
+        mesh.setPos(shift, shift, 0.0)
 
-        if parameters["loadNullGrass"] :
-            # todo. buttonify
-            tempTerrain = self.sb.loader.loadModel(modelTextureMapNull)
-        else:
-            tempTerrain = self.sb.loader.loadModel(modelTextureMap)
-
-        tempTerrain.setPos(shift, shift, 0)
-        tempTerrain.reparentTo(self.sb.render)
-        self.sb.render.writeBamFile("models/testgrass.bam")  # todo: use better filename
-        tempTerrain.removeNode()
-        self.terrain = self.sb.loader.loadModel("models/testgrass.bam")
-        self.terrain.setPos(0, 0, 0)
+        # Wrap under a (0,0,0) root node so player/object coordinates remain relative to (0,0,0)
+        # without overwriting tracked .bam files on disk.
+        self.terrain = NodePath("world_terrain_origin")
+        self.terrain.setPos(0.0, 0.0, 0.0)
+        mesh.reparentTo(self.terrain)
         self.terrain.reparentTo(self.sb.render)
-        self.terrain.setShaderAuto()  # enable per pixel rendering for normal mapping
-
+        self.terrain.setShaderAuto()
         return self.terrain
 
-    def generate(self, modelSizeSuffix = parameters["modelSizeSuffix"], loadingString = parameters["loadingString"]):
-        # todo: this seems to be the same like initTerrain with one extra step, overthink that. Maybe cool to autogenerate complex worlds
-        self.worldFilename = "models/world_" + "size:" + modelSizeSuffix \
-                             + "_obj:" + loadingString + ".bam"
-        print "world file name is ", self.worldFilename
-        self.sb.render.writeBamFile(self.worldFilename)
-        self.worldModel = self.sb.loader.loadModel(self.worldFilename)  # loads the world_size
+    def generate(
+        self,
+        modelSizeSuffix: str | None = None,
+        loadingString: str | None = None,
+    ) -> NodePath:
+        params = getattr(self.sb, "parameters", {})
+        size_sfx = str(params.get("modelSizeSuffix", "1025") if modelSizeSuffix is None else modelSizeSuffix)
+        ls = str(params.get("loadingString", "11") if loadingString is None else loadingString)
+        cache_path = safe_cache_bam_path(size_sfx, ls)
+        self.worldFilename = str(cache_path)
+        self.sb.render.writeBamFile(Filename.fromOsSpecific(self.worldFilename))
+        self.worldModel = self.sb.loader.loadModel(Filename.fromOsSpecific(self.worldFilename))
         self.worldModel.reparentTo(self.sb.render)
         return self.worldModel
-            # create 3D model
 
-class Object():
-    """
-    handles Objects in VR
-    """
 
-    def __init__(self, showbase):
+class Object:
+    """Loads, scales, and positions 3D target objects in the VR arena."""
+
+    def __init__(self, showbase: Any):
         self.sb = showbase
+        self.resolver = AssetResolver(showbase)
 
-    def getObjects(self, objPath, objScale):
-        """
-        loads Model from object path
-        scales object
-        :param objPath: filepath of object model
-        :param objScale: scale factor for object
-        :return: scaled object
-        """
+    def getObjects(self, objPath: str, objScale: float) -> NodePath:
+        return self.resolver.load_object(objPath, objScale)
 
-        obj = self.sb.loader.loadModel(objPath)
-        obj.setScale(objScale)
-
-        return obj
-
-    def moveObjects(self, position, obj):
-        """
-        sets new position for passed object and rerenders it
-        rerender maybe not necessary at this place, but prevents bugs
-        AttributeError if object is None
-        :param position: tuple of position (x/y/z)
-        :param obj: object to move
-        """
-
+    def moveObjects(self, position: tuple[float, ...] | list[float] | None, obj: NodePath | None) -> None:
+        if obj is None or position is None:
+            return
         try:
-            obj.setPos(position[0], position[1], position[2])
+            px = float(position[0])
+            py = float(position[1])
+            pz = float(position[2]) if len(position) > 2 else 0.0
+            obj.setPos(px, py, pz)
             obj.reparentTo(self.sb.render)
-            obj.setShaderAuto()# here?, for normal maps
-
-        except AttributeError:
-            print "obj is None"
-        except TypeError:
-            print "position is None"
-
-
+            obj.setShaderAuto()
+        except (AttributeError, TypeError, IndexError):
+            pass

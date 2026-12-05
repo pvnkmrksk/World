@@ -1,83 +1,61 @@
-import cPickle as pickle
-import json
+"""Core serialization, parameter loading, and math helpers for MultiMoVR."""
+
+from __future__ import annotations
+
+import pickle
+from pathlib import Path
+from typing import Any
 
 import numpy as np
 
+from helping.config import load_parameters
 
-# class Helper():
 
-def pickler(obj, path):
-    """
-    Pickle a Python object
-    """
+def pickler(obj: Any, path: str | Path) -> None:
+    """Pickle a Python object to disk."""
     with open(path, "wb") as pfile:
-        pickle.dump(obj, pfile)
+        pickle.dump(obj, pfile, protocol=pickle.HIGHEST_PROTOCOL)
 
 
-def depickler(path):
-    """
-    Extracts a pickled Python object and returns it
-    """
+def depickler(path: str | Path) -> Any:
+    """Load a pickled Python object (with Python 2 latin1 fallback for archival bags)."""
     with open(path, "rb") as pfile:
-        data = pickle.load(pfile)
-    return data
+        try:
+            return pickle.load(pfile)
+        except UnicodeDecodeError:
+            pfile.seek(0)
+            return pickle.load(pfile, encoding="latin1")
 
-def paramsFromGUI():
-    useGUI=True
-    if useGUI:
-        from GUI_caller import jsonVR
-        print "using GUI"
 
-        #def paramsGen(jsonPath):
-        with open(jsonVR, 'r') as jfile:
-            parameters = json.load(jfile)
-            for item in parameters['toTuplify']:
-                parameters[item] = tuple(parameters[item])
+def paramsFromGUI(path: str | Path | None = None) -> dict[str, Any]:
+    """Load configuration parameters without importing Qt or GUI modules."""
+    return load_parameters(path)
 
-    else:
-        from helping.params import parameters
-        print "using old parms file"
 
-    return parameters
-
-def isInt(s):
+def isInt(s: Any) -> bool:
     try:
         int(s)
         return True
-    except ValueError:
+    except (TypeError, ValueError):
         return False
 
-def clamp(n, minn, maxn):
-    """
-    clamps values to lie between min and max
-    Args:
-        n: value to be clamped
-        minn: min value of clamp
-        maxn: max value of clamp
 
-    Returns:
-        Clamped value of n
-    """
+def clamp(n: float, minn: float, maxn: float) -> float:
+    """Clamp n into [minn, maxn]."""
     if n <= minn:
         return minn
-    elif n >= maxn:
+    if n >= maxn:
         return maxn
-    else:
-        return n
-
-def round_down(num, divisor):
-    return num - (num%divisor)
+    return n
 
 
-def randIndexArray(range, shuffle):
-    """
-    creates index with range numObj
-    if randPos = True(parameters), shuffles array
-    necessary for random object positioning
-    :return: array of indexes
-    """
+def round_down(num: float, divisor: float) -> float:
+    return num - (num % divisor)
 
-    arr = np.arange(range)
-    if shuffle == True:
+
+def randIndexArray(count: int, shuffle: bool) -> np.ndarray:
+    """Create an index array [0 .. count-1], optionally shuffled in place."""
+    arr = np.arange(int(count))
+    if shuffle:
         np.random.shuffle(arr)
     return arr

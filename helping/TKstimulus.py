@@ -1,46 +1,46 @@
-from Tkinter import *
+"""Interactive Tkinter test harness for classes.stimulus.Stimulus."""
+
+from __future__ import annotations
+
+import tkinter as tk
 from classes import stimulus
-s=stimulus.Stimulus(nReps=4,genTimeSeries=True)
-root = Tk()
 
-def restartStim(event):
-    print s.restartStim()
-    print "pressed", repr(event.char)
-#
-def replayStim(event):
-    print s.repeatCurrentStim()
-    print "pressed", repr(event.char)
-#
-def prevStim(event):
-    print s.previousStim()
-    print "pressed", repr(event.char)
-#
-def nextStim(event):
-    s.nextStim()
-    # print s.nextStim()
-    print "pressed", repr(event.char)
-#
-#
-def nextFrame(event):
-    root.after_idle(do_one_iteration)
-    # print s.nextStimFrame()
-    # print "pressed", repr(event.char)
-#
-def callback(event):
+
+def main() -> None:
+    s = stimulus.Stimulus(nReps=4, genTimeSeries=True)
+    root = tk.Tk()
+    root.title("MultiMoVR Stimulus Tester")
+
+    def restart_stim(event):
+        print(s.restartStim(), "pressed", repr(event.char))
+
+    def replay_stim(event):
+        print(s.repeatCurrentStim(), "pressed", repr(event.char))
+
+    def prev_stim(event):
+        print(s.previousStim(), "pressed", repr(event.char))
+
+    def next_stim(event):
+        print(s.nextStim(), "pressed", repr(event.char))
+
+    def do_one_iteration():
+        s.nextStimFrame()
+        root.after(6, do_one_iteration)
+
+    def next_frame(_event):
+        root.after_idle(do_one_iteration)
+
+    frame = tk.Frame(root, width=200, height=120)
+    frame.bind("<w>", restart_stim)
+    frame.bind("<s>", replay_stim)
+    frame.bind("<a>", prev_stim)
+    frame.bind("<d>", next_stim)
+    frame.bind("<g>", next_frame)
+    frame.bind("<Button-1>", lambda e: frame.focus_set())
+    frame.pack()
     frame.focus_set()
-    print "clicked at", event.x, event.y
+    root.mainloop()
 
-frame = Frame(root, width=100, height=100)
-frame.bind("<w>", restartStim)
-frame.bind("<s>", replayStim)
-frame.bind("<a>", prevStim)
-frame.bind("<d>", nextStim)
-frame.bind("<g>", nextFrame)
 
-frame.bind("<Button-1>", callback)
-frame.pack()
-
-def do_one_iteration():
-    s.nextStimFrame()
-    root.after(6,do_one_iteration)
-root.mainloop()
+if __name__ == "__main__":
+    main()

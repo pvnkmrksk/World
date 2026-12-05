@@ -1,0 +1,68 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "multimovr"
+version = "2.0.0"
+description = "MultiMoVR (World): Complex 3D multimodal virtual reality arena for insect behavioral experiments"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+authors = [
+    { name = "Pavan Kumar Kaushik", email = "pavan@nice.ncbs.res.in" },
+    { name = "Marian Renz" },
+    { name = "Shannon B. Olsson", email = "shannon@nice.ncbs.res.in" },
+]
+keywords = [
+    "virtual-reality",
+    "neuroethology",
+    "insect-flight",
+    "panda3d",
+    "rekkefly",
+    "multimodal",
+]
+dependencies = [
+    "panda3d>=1.10.15",
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "pandas>=2.0",
+    "pillow>=10.0",
+    "pyserial>=3.5",
+    "psutil>=5.9",
+    "PySide6>=6.6",
+    "pyqtgraph>=0.13.4",
+]
+
+[project.optional-dependencies]
+zmq = [
+    "pyzmq>=25.0",
+]
+dev = [
+    "pytest>=8.0",
+    "pytest-qt>=4.4",
+]
+
+[project.urls]
+Homepage = "https://pvnkmrksk.github.io/World/"
+Repository = "https://github.com/pvnkmrksk/World"
+Publication = "https://doi.org/10.1073/pnas.1912124117"
+Rekkefly = "https://github.com/pvnkmrksk/rekkefly"
+
+[project.scripts]
+multimovr = "classes.cli:main_vr"
+world-vr = "classes.cli:main_vr"
+multimovr-gui = "GUI.app:main"
+world-gui = "GUI.app:main"
+multimovr-turn = "turn:main"
+multimovr-valve = "valve:main"
+multimovr-flow = "helping.flowVel:main"
+
+[tool.setuptools]
+packages = ["helping", "classes", "classes.backends", "exprmts", "GUI"]
+py-modules = ["main", "GUI", "GUI_caller", "boxGen", "turn", "valve"]
+include-package-data = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

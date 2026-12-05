@@ -1,17 +1,34 @@
-*.bam
-*.pyc
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Virtual environments & packaging artifacts
+.venv/
+venv/
+env/
+build/
+dist/
+*.egg-info/
+.eggs/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# OS & editor files
+.DS_Store
+*~
 *.orig
 .idea/
+.vscode/
 .ipynb_checkpoints/
-venv
-*~
-ipy_notebooks/
 
+# Runtime caches, recordings, and user state
+models/cache/
+recordings/
 bags/
+frames/
+ipy_notebooks/
 scratch.ipynb
-<<<<<<< HEAD
-models/
-=======
-
-models/3D_Models
->>>>>>> testing
+GUI/jsonFiles/user_recent.json

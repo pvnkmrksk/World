@@ -1,18 +1,21 @@
-import rospy
+"""Optional legacy ROS 1 subscriber wrapper (lazy-imports rospy only when instantiated)."""
 
-class RosSubscriber():
+from __future__ import annotations
 
-    def __init__(self,node,topic,msgType,callBack):
-        print "ros"
-        rospy.init_node(node)
+from typing import Any, Callable
 
-        self.topic=topic
-        self.msgType=msgType
-        self.callBack=callBack
 
-        self.listener()
+class RosSubscriber:
+    def __init__(self, node: str, topic: str, msgType: Any, callBack: Callable[[Any], None]):
+        import rospy  # type: ignore
 
-    def listener(self):
-        """ Listens to Kinefly Flystate topic"""
-        rospy.Subscriber(self.topic, self.msgType, self.callBack)
+        if not rospy.core.is_initialized():
+            rospy.init_node(node, anonymous=True, disable_signals=True)
+        self.topic = topic
+        self.msgType = msgType
+        self.callBack = callBack
+        self._rospy = rospy
+        self.sub = self.listener()
 
+    def listener(self) -> Any:
+        return self._rospy.Subscriber(self.topic, self.msgType, self.callBack)

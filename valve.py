@@ -1,95 +1,77 @@
+"""Interactive & CLI solenoid odor-valve testing utility."""
+
+from __future__ import annotations
+
+import argparse
+
 from classes.valveHandler import ValveHandler
-increment=5
-v1=ValveHandler(casePort=97,compression=True,baud=115200)
-v2=ValveHandler(casePort=98,compression=True,baud=115200)
-v3=ValveHandler(casePort=99,compression=True,baud=115200)
-# while True:
-#     try:
-#         print "Enter the servoAngle to be set, \n " \
-#               "Ctrl+C to Exit \n" \
-#               "Return for a random integer"
-#         angleInput=(raw_input())
-#         # if not angleInput:
-#         #     angleInput=randint( 0,255)
-#         # elif angleInput=="a":
-#         #     servoAngle+=increment
-#         # else:
-#         #     servoAngle=int(angleInput)
-#         servoAngle=int(angleInput)
-#         # print "servoangle uis",servoAngle
-#         v.move(servoAngle)
-#         print "analog 1 value is",ord(v.serPort.read())
-#         print ('\n\n')
-#         # servo.move(1,servoAngle)
-#
-#     except ValueError:
-#         print "[Error] enter a integer less than 255 \n"
-#     except KeyboardInterrupt:
-#         print " thanks for controlling the servo"
-#         break
-#     #     breakwhile True:
-    # try:
-    #     print "Enter the servoAngle to be set, \n " \
-    #           "Ctrl+C to Exit \n" \
-    #           "Return for a random integer"
-    #     angleInput=(raw_input())
-    #     if not angleInput:
-    #         angleInput=randint( 0,255)
-    #     elif angleInput=="a":
-    #         servoAngle+=increment
-    #     else:
-    #         servoAngle=int(angleInput)
-    #     servo.move(1,servoAngle)
-    #
-    # except ValueError:
-    #     print "[Error] enter a integer less than 255 \n"
-    # except KeyboardInterrupt:
-    #     print " thanks for controlling the servo"
-    #     break
 
 
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Test MultiMoVR high-speed solenoid odor valves (valves 1, 2, 3)."
+    )
+    parser.add_argument("--port", default=None, help="Serial port or 'ACM'/'USB'")
+    parser.add_argument("--baud", type=int, default=115200, help="Baud rate (default: 115200)")
+    parser.add_argument("--valve", type=int, choices=[1, 2, 3], default=None, help="Valve number")
+    parser.add_argument("--state", type=int, choices=[0, 1], default=None, help="0=off, 1=on")
+    parser.add_argument(
+        "--no-hardware",
+        action="store_true",
+        help="Use virtual serial backend without physical Arduino",
+    )
+    args = parser.parse_args(argv)
 
-def cleanExit():
-    print " thanks for controlling the valve"
+    hw_mode = "disabled" if args.no_hardware else "auto"
+    valves = {
+        1: ValveHandler(casePort=97, compression=True, baud=args.baud, serPort=args.port, hardware_mode=hw_mode),
+        2: ValveHandler(casePort=98, compression=True, baud=args.baud, serPort=args.port, hardware_mode=hw_mode),
+        3: ValveHandler(casePort=99, compression=True, baud=args.baud, serPort=args.port, hardware_mode=hw_mode),
+    }
 
-    v1.move(0)  # close valve on exit
-    v2.move(0)  # close valve on exit
-    v3.move(0)  # close valve on exit
+    def clean_exit() -> None:
+        print("Closing all valves and exiting.")
+        for vh in valves.values():
+            vh.move(0)
 
-print "Enter the valve number "
-valve = (raw_input())
+    if args.valve is not None and args.state is not None:
+        valves[args.valve].move(args.state)
+        return 0
 
-while True:
     try:
-        print "Enter the valve state 0=off, 1=on"
-        try:
-            valveState=bool(int(raw_input()))*1
-        except TypeError:
-            print "enter either 1 or 0"
-            continue
-        if valve==1:
-            v1.move(valveState)
-        elif valve==2:
-            v2.move(valveState)
-        elif valve==3:
-            v3.move(valveState)
-        else:
-            print "no valve activated"
+        valve_num = args.valve
+        while valve_num not in (1, 2, 3):
+            raw = input("Enter valve number (1, 2, or 3) or 'exit': ").strip()
+            if raw.lower() in ("exit", "q"):
+                clean_exit()
+                return 0
+            if raw in ("1", "2", "3"):
+                valve_num = int(raw)
 
-    except KeyboardInterrupt:
-        try:
-            print "what valve do you want to control, type 'exit' or ctrl+c to exit"
-            valve = int(raw_input())
-
-            if valve=='exit':
-                cleanExit()
+        while True:
+            try:
+                raw_state = input(
+                    f"[Valve {valve_num}] Enter state (0=off, 1=on, 'v' to switch valve, 'exit' to quit): "
+                ).strip()
+                if raw_state.lower() in ("exit", "q"):
+                    clean_exit()
+                    break
+                if raw_state.lower() == "v":
+                    nxt = input("Select valve (1, 2, or 3): ").strip()
+                    if nxt in ("1", "2", "3"):
+                        valve_num = int(nxt)
+                    continue
+                state = 1 if int(raw_state) != 0 else 0
+                valves[valve_num].move(state)
+            except ValueError:
+                print("Enter 0, 1, 'v', or 'exit'.")
+            except KeyboardInterrupt:
+                clean_exit()
                 break
+    except (KeyboardInterrupt, EOFError):
+        clean_exit()
+    return 0
 
-        except KeyboardInterrupt:
-            cleanExit()
-            break
 
-
-    except ValueError:
-        print "enter 0 or 1"
-
+if __name__ == "__main__":
+    raise SystemExit(main())

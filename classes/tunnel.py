@@ -1,128 +1,104 @@
-from __future__ import division
-from helping import helper
+"""Closed-loop / open-loop 16-capillary wind tunnel and pulsed odor valve controllers."""
+
+from __future__ import annotations
+
+from typing import Any
+
 import numpy as np
-import time
 
-class WindTunnel():
-    def __init__(self, servo,player,stepAngle=1.8,suction=False,windowSize=1):
-        self.servo=servo
-        self.player=player
-        self.stepAngle=stepAngle
-        self.suction=suction
-        self.window=np.zeros(windowSize)
 
-    def update(self, windDir,openLoop):
-        self.window = np.roll(self.window,1)
-        self.window[0]=self.player.getH()
-        head=self.window.mean()
-        # print "window, mean is", self.window, head
-        if not openLoop:  # -1 is open loop in wind direction
-        # if windDir != -1:  # -1 is open loop in wind direction
+class WindTunnel:
+    """Computes wind-delivery stepper angle relative to virtual wind direction & fly heading."""
+
+    def __init__(
+        self,
+        servo: Any,
+        player: Any,
+        stepAngle: float = 1.8,
+        suction: bool = False,
+        windowSize: int = 1,
+    ):
+        self.servo = servo
+        self.player = player
+        self.stepAngle = float(stepAngle)
+        self.suction = bool(suction)
+        self.window = np.zeros(max(1, int(windowSize)), dtype=float)
+        self.servoAngle: int = 90
+
+    def update(self, windDir: float, openLoop: bool) -> int:
+        self.window = np.roll(self.window, 1)
+        self.window[0] = float(self.player.getH())
+        head = float(self.window.mean())
+
+        if not openLoop:
             if self.suction:
-                self.servoAngle = int((90 - (head) + windDir - 180) % 360)
-            else :
-                self.servoAngle = int((-180 - (head) + windDir ) % 360)
-        # if windDir != -1:  # -1 is open loop in wind direction
-        #     if self.suction:
-        #         self.servoAngle = int((90 - (self.player.getH()) + windDir - 180) % 360)
-        #     else :
-        #         self.servoAngle = int((90 - (self.player.getH()) + windDir ) % 360)
-
+                self.servoAngle = int((90.0 - head + float(windDir) - 180.0) % 360.0)
+            else:
+                self.servoAngle = int((-180.0 - head + float(windDir)) % 360.0)
         else:
             if self.suction:
                 self.servoAngle = 90
             else:
-                self.servoAngle = windDir -180
-                # self.servoAngle = 270
-            # print "wind in open loop"
+                self.servoAngle = int((float(windDir) - 180.0) % 360.0)
 
-        #this will make the number to be within 255 to not get char error on serial
-        #todo.fix make serial not be limited to 255, use parseInt instead
-        self.servoAngle=self.servoAngle%360
-        # print "self.servoanfle is" ,self.servoAngle, windDir
-        self.servo.move(self.servoAngle/self.stepAngle)#divide it into steps instead of angles
+        self.servoAngle = int(self.servoAngle % 360)
+        self.servo.move(self.servoAngle / self.stepAngle)
         return self.servoAngle
 
 
-class OdourTunnel():
-    # current packet frequency from odour field
-    def __init__(self,odourField,player,parameters,odourMask=None,phase=0):
-        self.of=odourField
-        self.om=odourMask
-        self.mask=True
-        self.player=player
-        self.parameters=parameters
-        self.phase=phase
-        self.frameDur= 1.0 / self.parameters['fps'] #frame dur in seconds
-        self.pf=0 #so that ros msgtrajectory doens't show error
+class OdourTunnel:
+    """Queries spatial odor frequency & mask maps and drives temporal solenoid valve pulses."""
 
-    def update(self,packetDur,pf=None,overRidePf=False):
-        '''
+    def __init__(
+        self,
+        odourField: np.ndarray | None,
+        player: Any,
+        parameters: dict[str, Any],
+        odourMask: np.ndarray | None = None,
+        phase: int = 0,
+    ):
+        self.of = odourField
+        self.om = odourMask
+        self.mask = True
+        self.player = player
+        self.parameters = parameters
+        self.phase = int(phase)
+        self.fps = max(1, int(self.parameters.get("fps", 165)))
+        self.frameDur = 1.0 / self.fps
+        self.pf: float = 0.0
 
-        Args:
-            packetDur: packet duration in seconds
-
-        Returns:
-            state of the valve object
-        '''
-
-        #override pf externally independent of odor map
+    def update(self, packetDur: float, pf: float | None = None, overRidePf: bool = False) -> int:
         if overRidePf:
-            self.pf=pf
-            # print 'hello'
-        else:
-            x=int(self.player.getX())
-            y=int(self.player.getY())
-            try:
-                self.pf = self.of[x,y]
-            except IndexError:
-                print "reacjed the edhe of the world"
-                pass
+            self.pf = float(pf or 0.0)
+        elif self.of is not None:
+            x = int(self.player.getX())
+            y = int(self.player.getY())
+            if 0 <= x < self.of.shape[0] and 0 <= y < self.of.shape[1]:
+                self.pf = float(self.of[x, y])
+            else:
+                self.pf = 0.0
 
             if self.om is not None:
-                mask = self.om[x,y]
-                # print 'mask is',mask, type(mask)
-
-                try:
-                    if (len(mask)==3 or len(mask)==4):
-                        mask=np.mean(mask)
-                except TypeError:
-                    pass#it is a unit8
-                    # print mask, self.pf
-                # print 'mask is',mask, type(mask)
-                if not np.logical_and(mask,self.pf):
-                    self.pf = 0
+                if 0 <= x < self.om.shape[0] and 0 <= y < self.om.shape[1]:
+                    mask_val = self.om[x, y]
+                    if np.ndim(mask_val) > 0:
+                        mask_val = float(np.mean(mask_val))
+                    if not (bool(mask_val) and self.pf > 0.0):
+                        self.pf = 0.0
                 else:
-                    pass
-                # self.pf=np.logical_and(mask,self.pf)
-            # print self.pf
-        '''calculate Tau=Time period ,
-        if self.pf>0, if in the packet on time, turn on valve else off
-        else turn off valve
-        set the volume to high or low and send command to arduino to set valve state
-        finally increment the phase
-        '''
+                    self.pf = 0.0
+        else:
+            self.pf = 0.0
 
-
-        # packetDur = helper.round_down(packetDur, self.frameDur)
-
-        if self.pf > 0:
-            tau=int((1.0/self.pf)*self.parameters['fps'])
-
-            try:
-                if (self.phase % tau) < (self.parameters['fps'] * packetDur):
-                    state = 1
-
-                else:
-                    state = 0
-
-            except ZeroDivisionError:
-                state = 0
-                print "zerio div errir in tunnel"
-
+        fps = max(1, int(self.parameters.get("fps", self.fps)))
+        if self.pf > 0.0:
+            tau = int((1.0 / self.pf) * fps)
+            if tau <= 0:
+                state = 1 if packetDur > 0 else 0
+            else:
+                state = 1 if (self.phase % tau) < (fps * float(packetDur)) else 0
         else:
             state = 0
 
         self.phase += 1
         return state
-

@@ -1,46 +1,52 @@
-from classes import stimulus
-from classes.experiment import Experiment
-from helping import helper
+"""Closed-loop gain sweep assay: steps feedback gain across [1, 2, 4, 8, 16, 32]."""
 
-parameters = helper.paramsFromGUI()
+from __future__ import annotations
+
+from typing import Any
+
+from classes.experiment import Experiment
+from classes.stimulus import Stimulus
+
 
 class Gain(Experiment):
+    def __init__(
+        self,
+        showbase: Any,
+        parameters: dict[str, Any],
+        objPath1: str | None = None,
+        objScale1: float | None = None,
+        loadingString: str | None = None,
+    ):
+        super().__init__(showbase, parameters)
+        path1 = str(parameters["object1"] if objPath1 is None else objPath1)
+        scale1 = float(parameters["obj1Scale"] if objScale1 is None else objScale1)
 
-    def __init__(self, showbase, objPath1=parameters["object1"], objScale1=parameters["obj1Scale"]):
+        self.stimGain = Stimulus(stimList=[1, 2, 4, 8, 16, 32])
+        self.sb.gain = float(self.stimGain.stimList[self.trial - 1])
 
-        super(Gain, self).__init__(showbase)
-
-        #todo. change after experiment softcode stimlist
-        self.stimGain = stimulus.Stimulus(stimList=[1,2,4,8,16,32])
-
-        self.sb.gain = self.stimGain.stimList[self.trial-1]
-        print "gain is: ", self.sb.gain
         self.createTerrain()
         self.createSky()
-        self.obj1 = self.getObjects(objPath1, objScale1)
+        self.obj1 = self.getObjects(path1, scale1)
         self.obj1.setShaderAuto()
-        self.objectPosition = [(parameters['playerInitPos'][0], parameters['playerInitPos'][1] + parameters['radius'],
-                                parameters['obj1Z'])]
-
+        p_init = parameters["playerInitPos"]
+        self.objectPosition = [
+            (
+                float(p_init[0]),
+                float(p_init[1]) + float(parameters["radius"]),
+                float(parameters["obj1Z"]),
+            )
+        ]
         self.setObjects(self.obj1)
 
-    def resetPosition(self):
-
-        super(Gain, self).resetPosition()
+    def resetPosition(self) -> tuple[float, ...] | None:
+        res = super().resetPosition()
         try:
-            self.sb.gain = self.stimGain.stimList[self.trial-1]
-
-            print "new gain:", self.sb.gain
+            self.sb.gain = float(self.stimGain.stimList[self.trial - 1])
         except IndexError:
-            # if self.sb.gain is None:
             self.sb.stopBag()
-            self.sb.gain = parameters['gain']
-            print "gainList is completed"
+            self.sb.gain = float(self.parameters["gain"])
+        return res
 
-    def startExperiment(self):
-        super(Gain, self).startExperiment()
-        self.sb.gain = self.stimGain.stimList[0]
-
-
-
-
+    def startExperiment(self) -> None:
+        super().startExperiment()
+        self.sb.gain = float(self.stimGain.stimList[0])

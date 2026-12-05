@@ -1,101 +1,93 @@
-from __future__ import division
+"""Temporal odor packet-frequency (PF) sweep assay."""
 
-from helping.libsOnly import *
+from __future__ import annotations
+
+from typing import Any
+
 from classes.experiment import Experiment
-from helping.importHelper import * # that is super dirty, please import only needed stuff
+from classes.stimulus import NextPreStimStartException, NextStimStartException, Stimulus
 
 
 class Pf(Experiment):
-
-    def __init__(self, showbase, parameters,objPath1=parameters["object1"],
-                 objScale1=parameters["obj1Scale"], loadingString=parameters["loadingString"]):
-
-        super(Pf, self).__init__(showbase,parameters)
+    def __init__(
+        self,
+        showbase: Any,
+        parameters: dict[str, Any],
+        objPath1: str | None = None,
+        objScale1: float | None = None,
+        loadingString: str | None = None,
+    ):
+        super().__init__(showbase, parameters)
         self.createTerrain()
         self.createSky()
-        self.stimulus=Stimulus(stimList=parameters["pfStimList"],nReps=parameters["pfNReps"],
-                               preStimDur=parameters["pfPreStimDur"],stimDur=parameters["pfStimDur"],
-                               postStim=parameters["pfPostStim"],postStimDur=parameters["pfPostStimDur"],
-                               fps=parameters['fps'],genTimeSeries=parameters["pfGenTimeSeries"],mode=parameters['pfMode'])
-        # self.stimulus=Stimulus(stimList=[0,1/4,1,4,16],nReps=1,preStimDur=5,stimDur=10,fps=parameters['fps'],genTimeSeries=True)
-        self.loadOdour=True #overide parameters for odour
-        self.sb.overRidePf=True
-        if parameters['useOdourMask']:
+        self.stimulus = Stimulus(
+            stimList=parameters["pfStimList"],
+            nReps=int(parameters["pfNReps"]),
+            preStimDur=float(parameters["pfPreStimDur"]),
+            stimDur=float(parameters["pfStimDur"]),
+            postStim=float(parameters.get("pfPostStim", 0.0)),
+            postStimDur=float(parameters.get("pfPostStimDur", 60.0)),
+            fps=int(parameters["fps"]),
+            genTimeSeries=bool(parameters["pfGenTimeSeries"]),
+            mode=str(parameters["pfMode"]),
+        )
+        self.loadOdour = True
+        self.sb.overRidePf = True
+        if parameters.get("useOdourMask", False):
             self.initField()
-        # self.obj1 = self.getObjects(objPath1, objScale1)
-        # self.setObjects(self.obj1)
 
-    def frameUpdateTask(self):
+    def frameUpdateTask(self) -> None:
         if self.isFlying:
             try:
-                self.sb.pf=self.stimulus.nextStimFrame()
+                self.sb.pf = self.stimulus.nextStimFrame()
             except IndexError:
                 self.resetPosition()
-                # self.frameUpdateTask()
             except NextStimStartException:
-                #update phase of tunnels to zero so that it fires at start of stim.
                 self.sb.odour1.phase = 0
                 self.sb.odour2.phase = 0
             except NextPreStimStartException:
-                super(Pf,self).resetPosition()
+                super().resetPosition()
         else:
-            #turn off valves if not flying
-            self.sb.pf=0
-            # print "i am not flying",self.stimulus.currentFrame
+            self.sb.pf = 0.0
 
-
-    def startExperiment(self):
-        print "starting now"
-
-        #set it to closed loop
-        self.sb.keyMap["closed"]=1
-
-        #reset init pos and stim conditions
+    def startExperiment(self) -> None:
+        self.sb.keyMap["closed"] = 1
         self.resetPosition()
-
-        #set runum and trial to init values
         self.runNum = 1
         self.trial = 1
-
-        # prevent initial prestimexception
         self.prevStimState = -1
+        self.sb.reset = False
+        self.sb.decayTime = -1
 
-        #prevent reset from happening
-        self.sb.reset=False
-
-        #prevent initial open loop,closed loop, closed loop with speed being used
-        self.sb.decayTime=-1
-
-    def resetPosition(self):
-        super(Pf,self).resetPosition()
-        self.runNum+=1
-        self.stimulus.currentIndex=0
-        self.stimulus.currentFrame=0
+    def resetPosition(self) -> tuple[float, ...] | None:
+        res = super().resetPosition()
+        self.runNum += 1
+        self.stimulus.currentIndex = 0
+        self.stimulus.currentFrame = 0
         self.stimulus.tsg()
-        self.case=self.stimulus.currentIndex
-
-        if parameters['useOdourMask']:
+        self.case = self.stimulus.currentIndex
+        if self.parameters.get("useOdourMask", False):
             self.updateOdourField()
+        return res
 
-
-    def retryPosition(self):
+    def retryPosition(self) -> tuple[float, ...]:
         self.stimChange()
         self.stimulus.repeatCurrentStim()
+        return self.newPos
 
-    def prevStim(self):
+    def prevStim(self) -> None:
         self.stimChange()
         self.stimulus.previousStim()
 
-    def nextStim(self):
+    def nextStim(self) -> None:
         self.stimChange()
         self.stimulus.nextStim()
 
-    def currStim(self):
+    def currStim(self) -> None:
         self.retryPosition()
 
-    def stimChange(self):
-        super(Pf,self).resetPosition()
-        self.trial-=1
+    def stimChange(self) -> None:
+        super().resetPosition()
+        self.trial -= 1
         self.sb.maxBoutDur = 0
-        self.case=self.stimulus.currentIndex
-
+        self.case = self.stimulus.currentIndex

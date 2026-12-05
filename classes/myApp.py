@@ -1,448 +1,489 @@
-#!/usr/bin/env python
-from __future__ import division  # odd issue. Must be on first line else it fails
-from datetime import timedelta
+#!/usr/bin/env python3
+"""MultiMoVR 3D Panda3D simulation core (MyApp) — modernized for Python 3 & Rekkefly."""
 
-from helping.importHelper import *  # file with just a bunch of imports
+from __future__ import annotations
 
-ls = parameters["loadingString"]
-print ls
+import math
+import random
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Any
 
-if ls == "circ":
-    from exprmts.circ import Circ as experiment
-elif (helper.isInt(ls) and len(ls) == 2) or ls=='ang' :  # only if numbers and 2 digits
-    from exprmts.lr import Lr as experiment
+import numpy as np
+from direct.gui.OnscreenText import OnscreenText
+from direct.showbase.ShowBase import ShowBase
+from direct.task import Task
+from panda3d.core import (
+    Camera,
+    ClockObject,
+    Filename,
+    NodePath,
+    PerspectiveLens,
+    TextNode,
+    Vec3,
+    WindowProperties,
+    loadPrcFileData,
+)
 
-    ls = 'lr'
-elif ls == "gain":
-    from exprmts.gain import Gain as experiment
-elif ls == "maze":
-    from exprmts.maze import Maze as experiment
-elif ls == "pf":
-    from exprmts.pf import Pf as experiment
-else:
-    print "experiment non coded, fix typo "
-    sys.exit()
+from classes.assets import AssetResolver, safe_cache_bam_path
+from classes.backends.hardware import HardwareManager
+from classes.backends.telemetry import TelemetryPublisher
+from classes.backends.tracker import TrackerSample, WingTracker
+from classes.bagControl import BagControl
+from classes.exceptionHandlers import ExceptionHandlers
+from classes.fieldGen import FieldGen
+from classes.tunnel import OdourTunnel, WindTunnel
+from helping import helper
+from helping.config import load_parameters
 
-# print parameters
-e = ExceptionHandlers(parameters)
-if parameters["replayWorld"]:
-    parameters, df, dfPosHpr = e.exceptionReplay()
-    print parameters.keys()
+
+def resolve_experiment_class(loading_string: str) -> tuple[type, str]:
+    """Return ``(ExperimentSubclass, canonical_mode)`` for ``loading_string``."""
+    ls = str(loading_string).strip()
+    if ls == "circ":
+        from exprmts.circ import Circ
+
+        return Circ, "circ"
+    if (helper.isInt(ls) and len(ls) == 2) or ls == "ang":
+        from exprmts.lr import Lr
+
+        return Lr, "lr"
+    if ls == "gain":
+        from exprmts.gain import Gain
+
+        return Gain, "gain"
+    if ls == "maze":
+        from exprmts.maze import Maze
+
+        return Maze, "maze"
+    if ls == "pf":
+        from exprmts.pf import Pf
+
+        return Pf, "pf"
+    raise ValueError(f"Unknown experiment loadingString: {loading_string!r}")
+
+
+# Backwards-compatible lazy helper object (zero side effects on import!)
+e = ExceptionHandlers({})
+
 
 class MyApp(ShowBase):
-    """
-    Initialize windows, params, I/O and feedback, taskUpdate
-    Windows: Size, position
-    Params: Init values, initPos list generation
-    Input: Keyboard setup
-    Output: Plotting, Models, Environment,  DisplayRegions, WindField, OdourField
-    FeedBack: ROSnode for WBAD
-    taskUpdate: update player, camera, bagcontrol, control servo and valve, publish message
+    """MultiMoVR 3D virtual reality arena engine."""
 
-    """
+    def __init__(
+        self,
+        parameters: dict[str, Any] | None = None,
+        *,
+        headless: bool = False,
+        max_frames: int | None = None,
+        screenshot_path: str | Path | None = None,
+    ):
+        self.headless = bool(headless)
+        self.max_frames = int(max_frames) if max_frames is not None else None
+        self.screenshot_path = Path(screenshot_path) if screenshot_path is not None else None
+        self._cleaned_up = False
 
-    # init windows size, params, I/O, feedback
-    def __init__(self):
-        """
-        Set the window size
-        inherit from panda showbase
-        initialize init function for params, I/O, feedback and TaskManager
-        """
+        raw_params = dict(parameters) if parameters is not None else load_parameters()
+        for item in raw_params.get("toTuplify", []):
+            if item in raw_params and isinstance(raw_params[item], list):
+                raw_params[item] = tuple(raw_params[item])
 
-        if not parameters['replayWorld']:
-            parameters["captureScale"]=1
-        loadPrcFileData("", "win-size " + str(int(parameters["windowWidth"] / parameters["captureScale"])) + " " +
-                        str(int(parameters["windowHeight"] / parameters["captureScale"])))  # set window size
+        self.parameters = raw_params
+        self.exception_handler = ExceptionHandlers(self.parameters)
 
-        # loadPrcFileData("", "win-size " + str(int(parameters["windowWidth"] / parameters["captureScale"])) + " " +
-        #                         str(int(parameters["windowHeight"] / parameters["captureScale"])))  # set window size
+        self.df = None
+        self.dfPosHpr = None
+        if self.parameters.get("replayWorld", False):
+            self.parameters, self.df, self.dfPosHpr = self.exception_handler.exceptionReplay()
 
-        # loadPrcFileData('', 'fullscreen true')
-        loadPrcFileData('', 'want-pstats true')
-        loadPrcFileData('', 'pstats-gpu-timing 1')
+        exp_cls, self.ls_mode = resolve_experiment_class(str(self.parameters["loadingString"]))
 
-        ShowBase.__init__(self)  # start the app
+        # Determine display mode & ergonomic window dimensions before ShowBase.__init__
+        display_mode = str(self.parameters.get("displayMode", "single")).strip().lower()
+        if self.parameters.get("humanDisplay", False) and display_mode == "rig":
+            display_mode = "single"
+        if display_mode not in ("single", "panoramic", "rig"):
+            display_mode = "single"
+        self.display_mode = display_mode
 
-        # ------ Begin of render pipeline code ------
+        if not self.parameters.get("replayWorld", False):
+            self.parameters["captureScale"] = 1.0
+        cap_scale = max(0.1, float(self.parameters.get("captureScale", 1.0)))
 
-        # Insert the pipeline path to the system path, this is required to be
-        # able to import the pipeline classes
-        # pipeline_path = "/home/rhagoletis/catkin/src/World/render_pipeline/"
-        #
-        # sys.path.insert(0, pipeline_path)
-        #
-        # from rpcore import RenderPipeline, SpotLight
-        # self.render_pipeline = RenderPipeline()
-        # self.render_pipeline.create(self)
-
-        # ------ End of render pipeline code ------
-
-        # PStatClient.connect()
-        if parameters['frameRecord']:
-            self.setFrameRateMeter(False)  # show frame rate monitor
+        cfg_w = int(self.parameters.get("windowWidth", 1280))
+        cfg_h = int(self.parameters.get("windowHeight", 720))
+        if self.display_mode == "single" and cfg_w > 2560:
+            win_w, win_h = 1280, 720
+        elif self.display_mode == "panoramic" and cfg_w > 2560:
+            win_w, win_h = 1536, 512
         else:
-            self.setFrameRateMeter(True)  # show frame rate monitor
+            win_w = max(320, int(cfg_w / cap_scale))
+            win_h = max(240, int(cfg_h / cap_scale))
 
-        self.initParams()  # run this 1st. Loads all content and params.
+        if self.headless:
+            loadPrcFileData("", "window-type offscreen")
+            loadPrcFileData("", "audio-library-name null")
+        loadPrcFileData("", f"win-size {win_w} {win_h}")
+        loadPrcFileData("", "want-pstats false")
+        loadPrcFileData("", "notify-level-util error")
+        loadPrcFileData("", "notify-level-gobj error")
 
-        # self.odour1.phase = None
-        # self.odour2.phase = None
-        # things go wrong in replay world while using loadingString.
-        # It used default values if nothing is passed and those params come from paramsFromGUI
-        # which use the current params and not the rerplay bag
-        self.ex = experiment(self, parameters, loadingString=parameters["loadingString"])
+        super().__init__()
+
+        self.asset_resolver = AssetResolver(self)
+        if not self.headless:
+            show_fps_meter = not bool(self.parameters.get("frameRecord", False))
+            self.setFrameRateMeter(show_fps_meter)
+
+        self.initParams()
+        self.ex = exp_cls(self, self.parameters, loadingString=self.parameters["loadingString"])
 
         self.initInput()
         self.initOutput()
         self.initSky()
-
         self.initHardware()
         self.initFeedback()
-        # if ls=='lr':
-        #     self.ex.updateOdourField()
-        self.ex.updateOdourField()  # will do it, only matters if method overridedn
+        self.initHud()
+        self.ex.updateOdourField()
 
-        # self.ex = experiment(self)
+        # In autonomous virtual_fly mode, engage closed-loop heading + cruising speed automatically
+        if self.tracker.mode == "virtual_fly" and not self.parameters.get("replayWorld", False):
+            self.keyMap["closed"] = 1
+            self.closedMemory = 1
+            if self.speed == 0.0:
+                self.speed = max(0.5, float(self.parameters.get("maxSpeed", 1.0)))
+                self.speedMemory = self.speed
+            self.decayTime = -1
 
+        self.taskMgr.add(self.updateTask, "update")
 
-        self.taskMgr.add(self.updateTask, "update")  # A task to run every frame, some keyboard setup and our speed
-        # base.oobe()
+    def initParams(self) -> None:
+        p = self.parameters
+        if p.get("lockFps", True) and not self.headless:
+            self.fpsLimit(float(p.get("fps", 165)))
 
-    def initParams(self):
-        '''
-        locks fps
-        frame capture in playback mode
-        generate init position list of player
-        generate positionsf of objects in the choice assay
-        init internal param values
+        if p.get("frameRecord", False) and not self.headless:
+            rec_path = Path(p.get("frameRecordPath", "frames/session/frame"))
+            rec_path.parent.mkdir(parents=True, exist_ok=True)
+            self.record(
+                pth=str(rec_path),
+                dur=float(p.get("recordDur", 10.0)),
+                fps=int(p.get("recordFps", 30)),
+            )
 
-        Returns:
-            None
-        '''
+        offset = ((int(p["worldSize"]) - 1) / 2.0) + 1.0
+        p["offset"] = offset
+        init_pos = tuple(p["playerInitPos"])
+        p["initPosList"] = [
+            (init_pos[0] + offset, init_pos[1] + offset, init_pos[2]),
+            (init_pos[0], init_pos[1] + offset, init_pos[2]),
+            init_pos,
+            (init_pos[0] + offset, init_pos[1], init_pos[2]),
+        ]
 
+        self.gain: float = float(p["gain"])
+        self.servoAngle: int = 90
+        ser_port = str(p.get("serPort") or "USB").strip()
+        p["serPort"] = ser_port if ser_port else None
 
-        if parameters["lockFps"]:
-            # print "\nfps of panda window is locked to ",parameters["fps"]
-            self.fpsLimit(parameters["fps"])
+        self.quadrantIndex: int = 2
+        self.valve1State: int = 0
+        self.valve2State: int = 0
+        self.valve3State: int = 0
+        self.trial: int = 1
+        self.reset: bool = False
+        self.bagRecordingState: bool = False
+        self.decayTime: int = -1
+        self.maxBoutDur: float = float(p["maxBoutDur"])
+        self.boutFrame: int = 0
+        self.lastResetTime: datetime = datetime.now()
+        self.replayFrame: int = int(p.get("captureStart", 0))
+        self.frame: int = 0
+        self.wbad: float = 0.0
+        self.wbas: float = 0.0
+        self.leftWing: float = 0.0
+        self.rightWing: float = 0.0
+        self.lastTrackerSample = TrackerSample()
 
-        if parameters["frameRecord"]:
-            self.record(pth=parameters['frameRecordPath'], dur=parameters["recordDur"], fps=parameters["recordFps"])
-            print "\n \n\n\n\n\n\nstarting to record\n \n\n\n\n\n\n"
-        # offset for position displacemtn and boundary being 2^n+1,
-        parameters["offset"] = ((int(parameters["worldSize"]) - 1) / 2) + 1
-        # print "offset is ", parameters["offset"]
+        self.quadSet: set[int] = set(range(0, 4))
+        self.quadSetCopy: set[int] = self.quadSet.copy()
+        self.packetDur: float = float(p["packetDur"])
+        self.headingMod: float = 0.0
+        self.headingResponseMod: float = 0.0
 
-        # initial position of player pushed around the 4 quadrants with edge effect correction
-        parameters["initPosList"] = [(parameters["playerInitPos"][0] + parameters["offset"],
-                                      parameters["playerInitPos"][1] + parameters["offset"],
-                                      parameters["playerInitPos"][2]),
-                                     (parameters["playerInitPos"][0],
-                                      parameters["playerInitPos"][1] + parameters["offset"],
-                                      parameters["playerInitPos"][2]),
-                                     (parameters["playerInitPos"]),
-                                     (parameters["playerInitPos"][0] + parameters["offset"],
-                                      parameters["playerInitPos"][1], parameters["playerInitPos"][2])]
-        # print "init pos list", parameters["initPosList"]
+        self.stim: float = 0.0
+        self.prevStim: float = 0.0
+        self.imposedCurrentH: float = 0.0
+        self.prevH: float = float(p["playerInitH"])
+        self.currentImposeResponse: float = 0.0
+        self.prevImposeResponse: float = 0.0
+        self.compensation: float = 0.0
+        self.bin: int = 60
+        self.imposeResponseArr = np.zeros(self.bin, dtype=float)
 
-        # position of objects generated
-        # self.odd, self.even, quad = self.quadPositionGenerator(posL=parameters["posL"], posR=parameters["posR"])
+        self.phase: int = 0
+        self.valve1Port: int = 97
+        self.valve2Port: int = 98
+        self.speed: float = float(p.get("speed", 0.0))
+        self.speedMemory: float = self.speed
+        self.closedMemory: int = 0
+        self.slip: float = 0.0
+        self.groundSpeed: float = 0.0
 
-        self.gain = parameters["gain"]
-        self.servoAngle = 90  #
-        parameters["serPort"] = "USB"
-        # parameters["serPort"]="/dev/ttyUSB3"
-        if len(parameters["serPort"]) == 0:
-            parameters["serPort"] = None
-
-            # servo.move(1, self.servoAngle)
-        self.quadrantIndex = 2  # starts in 3rd quadrant, index 2 based on init pos
-        self.valve1State = 0
-        self.valve2State = 0
-        self.valve3State = 0
-        self.trial = 1
-        self.reset = False
-        self.bagRecordingState = False
-        self.decayTime = -1
-        self.maxBoutDur = parameters["maxBoutDur"]
-        self.boutFrame = 0
-        self.lastResetTime = datetime.now()
-        self.replayFrame = parameters["captureStart"]
-        self.frame = 0
-        self.wbad = 0
-        self.wbas = 0
-        self.quadSet = set(range(0, 4))
-        self.quadSetCopy = self.quadSet.copy()
-        self.packetDur = parameters['packetDur']
-        self.headingMod = 0
-        self.headingResponseMod = 0
-
-        self.stim = 0
-        self.prevStim = 0
-        self.imposedCurrentH = 0
-        self.prevH = parameters["playerInitH"]
-        self.currentImposeResponse = 0
-        self.prevImposeResponse = 0
-        self.compensation = 0
-        self.bin = 60
-        self.imposeResponseArr = np.zeros(self.bin)
-
-        self.phase = 0
-        self.valve1Port = 97
-        self.valve2Port = 98
-        self.speed = 0
-
-        self.pf = None
-        self.overRidePf = False
-        self.mesErrorPrinted = False
-
-        self.openSlip = True
-        self.openWind = True
+        self.pf: float | None = None
+        self.overRidePf: bool = False
+        self.openSlip: bool = True
+        self.openWind: bool = True
+        self.openServo: bool = True
 
         self.patchx = self.patchy = self.patchl = self.patchw = 0.5
-        self.patchIncrement = 0.001
-        self.windDir = None
-        try:
-            self.windSpeed = parameters["windSpeed"]
-        except KeyError:
-            print "old bag file"
-            pass
+        self.patchIncrement: float = 0.001
+        self.windDir: float = 90.0
+        self.windSpeed: float = float(p.get("windSpeed", 0.3))
 
-        self.prevPos = Vec3(parameters["playerInitPos"][0],
-                            parameters["playerInitPos"][1],
-                            parameters["playerInitPos"][2])
-        if ls == 'pf':
-            # parameters["maxBoutDur"]=0
-            self.maxBoutDur = 0
-            # self.speed=parameters["maxSpeed"]
+        self.prevPos = Vec3(float(init_pos[0]), float(init_pos[1]), float(init_pos[2]))
+        if self.ls_mode == "pf":
+            self.maxBoutDur = 0.0
 
-    def initInput(self):
-        '''
-        initializes user input via keyboard
-        genrates stimulus List for imposed turn
-        Returns:
-            None
-        '''
+    def initInput(self) -> None:
         self.keyboardSetup()
 
-        if parameters["replayWorld"]:
+        if self.parameters.get("replayWorld", False) and self.df is not None:
             self.replayKeyboardSetup()
-            # df.ix[df.index[df.trajectory__reset == True].tolist()[0]]
-            # self.replayResetList=df.index[df.trajectory__reset==True].tolist()
-
-            self.replayResetList = list(np.where(df["trajectory__reset"] == True)[0])
+            self.replayResetList = list(np.where(self.df["trajectory__reset"] == 1)[0])
             self.replayCurrentStim = 0
             self.replayX = 1
             self.replayPause = False
 
-        if parameters['imposeStimulus']:
+        if self.parameters.get("imposeStimulus", False):
             self.stimList = self.imposeStimulusListGen()
-            parameters["stimList"] = self.stimList
+            self.parameters["stimList"] = self.stimList
         else:
             self.stimList = None
 
-    def initOutput(self):
-        '''
-        initializes plotting mechanism
-        inits models, world and labels
-        inits the wind field generation
-        inits the odour field generation
+    def initOutput(self) -> None:
+        if self.parameters.get("loadWorld", True):
+            self.playerLoader()
 
-        Returns:
-            None
+    def initSky(self) -> None:
+        self.cameraLeft: NodePath | None = None
+        self.cameraCenter: NodePath | None = None
+        self.cameraRight: NodePath | None = None
 
-        '''
-
-        # self.initPlot()  # load the plot 1st so that the active window is panda
-        self.modelLoader()
-
-    def initSky(self):
-        if not parameters['humanDisplay']:
+        if self.display_mode in ("panoramic", "rig"):
             self.initDisplayRegion()
-
-            self.ex.sky.skysphere.reparentTo(
-                self.cameraCenter)  # dont do this in environment.py, needs self.cameraCenter
-
+            if self.ex.sky.skysphere is not None and self.cameraCenter is not None:
+                self.ex.sky.skysphere.reparentTo(self.cameraCenter)
         else:
-            self.ex.sky.skysphere.reparentTo(
-                self.camera)  # todo: is this right? looks like it will cause bugs if human display is true
+            # Single-screen human display mode: configure primary camera cleanly
+            if self.camLens is not None:
+                self.camLens.setFov(95, 62)
+                self.camLens.setNear(0.05)
+                self.camLens.setFar(max(1000.0, float(self.parameters.get("maxDistance", 9999))))
+            if self.ex.sky.skysphere is not None and self.camera is not None:
+                self.ex.sky.skysphere.reparentTo(self.camera)
 
-        #
-        # self.createEnvironment()
+        if self.win is not None and hasattr(self.win, "requestProperties"):
+            try:
+                props = WindowProperties()
+                props.setTitle(f"MultiMoVR — {self.parameters.get('loadingString', 'VR')}")
+                self.win.requestProperties(props)
+            except Exception:
+                pass
 
-
-        # THis is to set the window title so that I can captur in CCSM for pinning to visible workspace
-        props = WindowProperties()
-        props.setTitle('RhagVR')
-        self.win.requestProperties(props)
-
-    def initHardware(self):
+    def initHardware(self) -> None:
+        hw_mode = str(self.parameters.get("hardwareMode", "auto"))
         self.baud = 115200
-        self.valve1 = ValveHandler(casePort=97, baud=self.baud)
-        self.valve2 = ValveHandler(casePort=98, baud=self.baud)
-        self.valve3 = ValveHandler(casePort=99, baud=self.baud)
+        self.hw_manager = HardwareManager(
+            baud=self.baud,
+            ser_port=self.parameters.get("serPort"),
+            hardware_mode=hw_mode,
+        )
+        self.valve1 = self.hw_manager.valve1
+        self.valve2 = self.hw_manager.valve2
+        self.valve3 = self.hw_manager.valve3
+        self.servo1 = self.hw_manager.servo1
 
-        myFieldGen = FieldGen()
-
-        # if parameters["loadWind"]:
-
-        self.servo1 = ValveHandler(casePort=1, baud=self.baud, serPort=parameters["serPort"])
-        time.sleep(3)  # you need 3 seconds to make arduino listen Dunno why
+        if self.hw_manager.is_physical:
+            time.sleep(1.5)
         self.servo1.move(90)
-        # self.servo1.move(self.servoAngle)
-        # print "wqo,wq is",parameters['windQuadOpen'],parameters["windQuad"]
 
-        try:
+        my_field_gen = FieldGen()
+        self.windField = my_field_gen.windField(
+            width=int(self.parameters["worldSize"]),
+            height=int(self.parameters["worldSize"]),
+            wq=self.parameters.get("windQuad", [-3, -3, -2, -2]),
+            wqo=self.parameters.get("windQuadOpen", [90, 90, 90, 90]),
+        )
+        self.windTunnel = WindTunnel(self.servo1, self.player)
 
-            self.windField = myFieldGen.windField(width=parameters['worldSize'],
-                                                  height=parameters['worldSize'], wq=parameters['windQuad'],
-                                                  wqo=parameters['windQuadOpen'])
-            self.windTunnel = WindTunnel(self.servo1, self.player)
+        self.beep = self.asset_resolver.load_beep_sfx(str(self.parameters.get("beepPath", "models/sounds/beep.wav")))
+        self.beep.setLoop(True)
+        self.beep.play()
+        self.beep.setVolume(0.0)
 
-        except KeyError:
-            print "old bag"
-            # self.windTunnel = WindTunnel(self.servo1,self.player)
+        self.ex.updateWindField()
+        self.odourField = self.ex.of
+        self.odour1 = OdourTunnel(odourField=self.odourField, player=self.player, parameters=self.parameters)
+        self.odour2 = OdourTunnel(odourField=self.odourField, player=self.player, parameters=self.parameters)
 
+    def initFeedback(self) -> None:
+        p = self.parameters
+        tracker_mode = str(p.get("trackerMode", "auto"))
+        self.tracker = WingTracker(
+            mode=tracker_mode,
+            host=str(p.get("rekkeflyHost", "127.0.0.1")),
+            udp_port=int(p.get("rekkeflyUdpPort", 5601)),
+            zmq_port=int(p.get("rekkeflyZmqPort", 9871)),
+            dc_offset=float(p.get("DCoffset", 0.0)),
+        )
+        self.tracker.start()
 
-            # if parameters["loadOdour"]:
+        self.telemetry = TelemetryPublisher(
+            host="127.0.0.1",
+            port=int(p.get("telemetryPort", 5615)),
+            enabled=bool(p.get("telemetryEnabled", True)),
+            ros_enabled=(tracker_mode == "ros_kinefly"),
+        )
 
-        self.beep = self.loader.loadSfx('models/beep.wav')
-        # self.beep = self.loader.loadSfx(parameters['beepPath'])
-        self.beep.setLoop(1)#loop COntinuously
-        self.beep.play()  # start playing the sound seamlessly
-        self.beep.setVolume(1) #mute until unmuted later once init of all items complete
+    def initHud(self) -> None:
+        self.hud_visible: bool = bool(self.parameters.get("showHud", True))
+        self.hud_text: OnscreenText | None = None
+        if self.aspect2d is not None:
+            self.hud_text = OnscreenText(
+                text="",
+                pos=(-1.68, 0.90),
+                scale=0.040,
+                fg=(0.94, 0.97, 0.95, 0.95),
+                bg=(0.06, 0.10, 0.12, 0.62),
+                align=TextNode.ALeft,
+                mayChange=True,
+                parent=self.aspect2d,
+            )
+            if not self.hud_visible:
+                self.hud_text.hide()
 
-        # self.odourField = myFieldGen.odourQuadField(parameters['worldSize'],
-        #                                             parameters['worldSize'],
-        #                                             oq=parameters['odourQuad'], plot=parameters['plotOdourQuad'])
-        #
-        try:
-            self.ex.updateWindField()
-            self.odourField = self.ex.of
-        except AttributeError:
-            self.odourField = None
-            print "not in lr exp, else domething wrong"
+    def toggleHud(self) -> None:
+        self.hud_visible = not self.hud_visible
+        if self.hud_text is not None:
+            if self.hud_visible:
+                self.hud_text.show()
+            else:
+                self.hud_text.hide()
 
-        self.odour1 = OdourTunnel(odourField=self.odourField, player=self.player, parameters=parameters)
-        self.odour2 = OdourTunnel(odourField=self.odourField, player=self.player, parameters=parameters)
+    def updateHud(self) -> None:
+        if not self.hud_visible or self.hud_text is None:
+            return
+        pos = self.player.getPos()
+        hpr = self.player.getHpr()
+        closed_lbl = "CLOSED" if self.keyMap["closed"] else "OPEN"
+        rec_lbl = " [REC]" if self.bagRecordingState else ""
+        trk = self.lastTrackerSample
+        trk_lbl = f"{trk.source} ({trk.fps:.0f} Hz)" if trk.connected else f"{self.tracker.mode} (idle)"
+        odor_on = "ON" if (self.valve1State or self.valve2State) else "off"
+        txt = (
+            f"MultiMoVR [{self.parameters.get('loadingString')}] {closed_lbl}{rec_lbl}  |  Tracker: {trk_lbl}\n"
+            f"Pos: ({pos[0]:.1f}, {pos[1]:.1f}, {pos[2]:.2f}) m   Heading: {hpr[0]:.1f} deg   "
+            f"Speed: {self.speed:.2f} m/s   Gain: {self.gain:.1f}\n"
+            f"WBAD: {self.wbad:+.3f} rad   WBAS: {self.wbas:.2f} rad   "
+            f"Wind: {self.servoAngle:3d} deg   Odor: {odor_on} ({self.odour1.pf:.2f} Hz)   "
+            f"Run {self.ex.runNum} Trial {self.ex.trial} Case {self.ex.case}"
+        )
+        self.hud_text.setText(txt)
 
-    def initFeedback(self):
-        '''
-        initializes the ros nodes
-        initilizes the listener node for closing the loop
-
-        Returns:
-            None
-
-        '''
-        try:
-            rospy.init_node('world')
-        except Exception as e:
-            print e
-        self.listener()
-
-    # input functions
-
-    def replayKeyboardSetup(self):
-        self.replayKeyMap = {"pause": 0, "play": 0,
-                             "prevStim": 0, "nextStim": 0,
-
-                             'prevFrame': 0, 'nextFrame': 0,
-                             "stepBack1x": 0, "stepFwd1x": 0,
-                             "stepBack4x": 0, "stepFwd4x": 0,
-                             "stepBack16x": 0, "stepFwd16x": 0,
-
-                             "x-up": 0, "x-down": 0,
-                             }
-
+    def replayKeyboardSetup(self) -> None:
+        self.replayKeyMap = {
+            "pause": 0,
+            "play": 0,
+            "prevStim": 0,
+            "nextStim": 0,
+            "prevFrame": 0,
+            "nextFrame": 0,
+            "stepBack1x": 0,
+            "stepFwd1x": 0,
+            "stepBack4x": 0,
+            "stepFwd4x": 0,
+            "stepBack16x": 0,
+            "stepFwd16x": 0,
+            "x-up": 0,
+            "x-down": 0,
+        }
         self.accept("p", self.replaySetKey, ["play", 1])
         self.accept("o", self.replaySetKey, ["pause", 1])
-
         self.accept("b", self.replaySetKey, ["prevStim", 1])
         self.accept("n", self.replaySetKey, ["nextStim", 1])
-
         self.accept("[", self.replaySetKey, ["prevFrame", 1])
         self.accept("]", self.replaySetKey, ["nextFrame", 1])
-
         self.accept("q", self.replaySetKey, ["stepBack16x", 1])
         self.accept("w", self.replaySetKey, ["stepFwd16x", 1])
-
         self.accept("a", self.replaySetKey, ["stepBack4x", 1])
         self.accept("s", self.replaySetKey, ["stepFwd4x", 1])
-
         self.accept("z", self.replaySetKey, ["stepBack1x", 1])
         self.accept("x", self.replaySetKey, ["stepFwd1x", 1])
-
         self.accept("r", self.replaySetKey, ["x-down", 1])
         self.accept("r-up", self.replaySetKey, ["x-down", 0])
         self.accept("t", self.replaySetKey, ["x-up", 1])
         self.accept("t-up", self.replaySetKey, ["x-up", 0])
 
-    def keyboardSetup(self):
-        '''
-        Setup the keybindings to actions
-        Esc: Exit
-        q   : climb
-        a   : fall
-        up  : accelerate
-        down: decelerate
-        left:head Counter clockwise
-        right: head clockwise
-        o   : Open loop
-        p   : Closed loop
-        k   : open thrust
-        l   : closed thrust
-        r   : strafe left ---reverse gear
-        l   : strafe right ---reverse gear
-        s   : handbrake
-        i   : reset to init position
-        u   : increase gain
-        y   : decrease gain
-        e   : start bag recording
-        d   : stop bag recording
-        0   : restPosition
-        1234: go to quadrants 1234
-        8   : human mode on
-        5   : human control key
-        h   : Decrease DC offset
-        j   : Increase DC offset
-        v   : valve on
-        c   : valve off
-        x   : valve on
-        Z   : valve off
-        f12 : start experiment
-        f5  : fly stopped flying
-        f6  : fly started flying again
-
-        [   : packetDur down
-        ]   : packetDur up
-
-
-        # //todo q,w,t  discard key funcs
-
-
-        Returns:
-            None
-
-        '''
-        self.keyMap = {"left": 0, "right": 0, "climb": 0, "fall": 0,
-                       "accelerate": 0, "decelerate": 0, "accelerateWind": 0, "decelerateWind": 0, "handBrake": 0,
-                       "strafeL": 0, "strafeR": 0,
-                       "closed": 0, "thrust": 0, "gain-up": 0, "gain-down": 0, "lrGain-up": 0,
-                       "lrGain-down": 0,
-                       "init": 0, "packetDur-up": 0, "packetDur-down": 0,
-                       "newTopSpeed": 0, "clf": 0, "saveFig": 0,
-                       "startBag": 0, "stopBag": 0,
-                       "a-down": 0, "a-up": 0, "b-down": 0, "b-up": 0,
-                       "c-down": 0, "c-up": 0, "d-down": 0, "d-up": 0,
-
-                       "resetPos": 0,
-                       "human": 0,
-                       "hRight": 0, "DCoffset-up": 0, "DCoffset-down": 0,
-                       "valve1-on": 0, "valve1-off": 0, "valve2-on": 0, "valve2-off": 0,
-                       "startEx": 0, "fullSpeed": 0, "badFly": 0, "goodFly": 0,
-                       "prevStim": 0, "nextStim": 0, "currStim": 0, "resetArduino": 0}
+    def keyboardSetup(self) -> None:
+        self.keyMap = {
+            "left": 0,
+            "right": 0,
+            "climb": 0,
+            "fall": 0,
+            "accelerate": 0,
+            "decelerate": 0,
+            "accelerateWind": 0,
+            "decelerateWind": 0,
+            "handBrake": 0,
+            "strafeL": 0,
+            "strafeR": 0,
+            "closed": 0,
+            "thrust": 0,
+            "gain-up": 0,
+            "gain-down": 0,
+            "lrGain-up": 0,
+            "lrGain-down": 0,
+            "init": 0,
+            "packetDur-up": 0,
+            "packetDur-down": 0,
+            "newTopSpeed": 0,
+            "clf": 0,
+            "saveFig": 0,
+            "startBag": 0,
+            "stopBag": 0,
+            "a-down": 0,
+            "a-up": 0,
+            "b-down": 0,
+            "b-up": 0,
+            "c-down": 0,
+            "c-up": 0,
+            "d-down": 0,
+            "d-up": 0,
+            "resetPos": 0,
+            "human": 0,
+            "hRight": 0,
+            "DCoffset-up": 0,
+            "DCoffset-down": 0,
+            "valve1-on": 0,
+            "valve1-off": 0,
+            "valve2-on": 0,
+            "valve2-off": 0,
+            "startEx": 0,
+            "fullSpeed": 0,
+            "badFly": 0,
+            "goodFly": 0,
+            "prevStim": 0,
+            "nextStim": 0,
+            "currStim": 0,
+            "resetArduino": 0,
+        }
 
         self.accept("escape", self.winClose)
+        self.accept("tab", self.toggleHud)
+        self.accept("shift-h", self.toggleHud)
+
         self.accept("q", self.setKey, ["climb", 1])
         self.accept("q-up", self.setKey, ["climb", 0])
         self.accept("a", self.setKey, ["fall", 1])
@@ -482,16 +523,10 @@ class MyApp(ShowBase):
         self.accept("[-up", self.setKey, ["packetDur-down", 0])
         self.accept("]", self.setKey, ["packetDur-up", 1])
         self.accept("]-up", self.setKey, ["packetDur-up", 0])
-        # self.accept("q", self.setKey, ["clf", 1])
-        # self.accept("q-up", self.setKey, ["clf", 0])
         self.accept("w", self.setKey, ["saveFig", 1])
         self.accept("w-up", self.setKey, ["saveFig", 0])
-        # self.accept("e", self.setKey, ["startBag", 1])
         self.accept("e-up", self.setKey, ["startBag", 1])
-        # self.accept("d", self.setKey, ["stopBag", 1])
         self.accept("d-up", self.setKey, ["stopBag", 1])
-
-        # self.accept("0", self.setKey, ["resetPos", 0])
         self.accept("0-up", self.setKey, ["resetPos", 1])
 
         self.accept("1", self.setKey, ["a-down", 1])
@@ -511,11 +546,7 @@ class MyApp(ShowBase):
         self.accept("7-up", self.setKey, ["d-down", 0])
         self.accept("8", self.setKey, ["d-up", 5])
         self.accept("8-up", self.setKey, ["d-up", 0])
-        # self.accept("8", self.setKey, ["human", 1])
 
-        # self.accept("8-up",self.setKey,["human",0])
-        # self.accept("5", self.setKey, ["hRight", 1])
-        # self.accept("5-up", self.setKey, ["hRight", -1])
         self.accept("h", self.setKey, ["DCoffset-down", 1])
         self.accept("h-up", self.setKey, ["DCoffset-down", 0])
         self.accept("j", self.setKey, ["DCoffset-up", 1])
@@ -528,7 +559,7 @@ class MyApp(ShowBase):
         self.accept("x-up", self.setKey, ["valve1-on", 0])
         self.accept("z", self.setKey, ["valve1-off", 1])
         self.accept("z-up", self.setKey, ["valve1-off", 0])
-        # self.accept("f12", self.setKey, ["startEx", 1])
+
         self.accept("f12-up", self.setKey, ["startEx", 1])
         self.accept("f1-up", self.setKey, ["fullSpeed", 1])
         self.accept("f5-up", self.setKey, ["badFly", 1])
@@ -538,1710 +569,690 @@ class MyApp(ShowBase):
         self.accept("f11-up", self.setKey, ["currStim", 1])
         self.accept("f3-up", self.setKey, ["resetArduino", 1])
 
-        self.disableMouse()  # or updateCamera will fail!
+        self.disableMouse()
 
-    def setKey(self, key, value):
-        '''
-        maps the key to value
-        Args:
-            key: keyboard key name
-            value: parameter to update
-
-        Returns:
-
-        '''
+    def setKey(self, key: str, value: int | float) -> None:
         self.keyMap[key] = value
-        print "you pressed the key ", key, value
 
-    def replaySetKey(self, key, value):
-        '''
-        maps the key to value
-        Args:
-            key: keyboard key name
-            value: parameter to update
-
-        Returns:
-
-        '''
+    def replaySetKey(self, key: str, value: int | float) -> None:
         self.replayKeyMap[key] = value
-        print "you pressed the key ", key, value
 
-    def winClose(self):
-        """
-        kills plotting window subprocess
-        sets valve to off to prevent odour desaturation
-        exits the window
-        Returns:
-            None
-        """
-        # self.closeWindow(self.win)
-        if self.bagRecordingState:  # if bag recording , close before exit
+    def cleanup(self) -> None:
+        """Idempotent shutdown of recorders, valves, tracker sockets, and telemetry."""
+        if self._cleaned_up:
+            return
+        self._cleaned_up = True
+
+        if self.bagRecordingState:
             self.stopBag()
+        if hasattr(self, "beep") and self.beep is not None:
+            try:
+                self.beep.stop()
+            except Exception:
+                pass
+        if hasattr(self, "hw_manager") and self.hw_manager is not None:
+            self.hw_manager.shutdown_safe()
+        if hasattr(self, "tracker") and self.tracker is not None:
+            self.tracker.close()
+        if hasattr(self, "telemetry") and self.telemetry is not None:
+            self.telemetry.close()
 
-        try:
-            # servo.move(99, 0)  # close valve to prevent odour bleeding through
-            self.valve1.move(0)
-            self.valve2.move(0)
-            self.valve3.move(0)
-            print "disabled valves"
-        except NameError or serial.serialutil.SerialException:
-            pass  # arduino disconnected or faulty, let go
-        print "I am about to exit"
-        sys.exit()
-        print "I should have exited by now"
+    def winClose(self) -> None:
+        self.cleanup()
+        self.userExit()
 
-    # output functions
-    def initPlot(self):
-        """
-        opens a new process to call realtimeplotter and then sleeps for 1 second to ensure functioning
-        Returns:
+    def capture_screenshot(self, path: str | Path) -> bool:
+        if self.win is None:
+            return False
+        target = Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        self.graphicsEngine.renderFrame()
+        return bool(self.win.saveScreenshot(Filename.fromOsSpecific(str(target))))
 
-        """
-        if parameters["loadTrajectory"]:
-            self.plotter = subprocess.Popen(["python", "realTimePlotter.py"])
-            print "\n \n \n realtime plotter started \n \n \n"
-            time.sleep(0.2)
-
-    # models
-    def modelLoader(self):
-        """
-        calls worldloader if world load is true
-        Returns:
-        None
-        """
-        if parameters["loadWorld"]:  # todo.remove this useless bool
-            # self.worldLoader()
-            self.playerLoader()
-
-    def worldLoader(self):
-        """
-        generate filename of world,
-        if file absent or force generate true, generate world using worldgen
-        load model and reparent panda render node
-        create player node and set init pos and hpr
-        Returns:
-            None
-        """
-        # global plotter
-        self.worldFilename = "models/world_" + "size:" + parameters["modelSizeSuffix"] \
-                             + "_obj:" + parameters["loadingString"] + ".bam"
-
-        print "model file exists:", os.path.isfile(self.worldFilename)
-
-        print "open worldgen?", (not os.path.isfile(self.worldFilename)) or parameters["generateWorld"]
-        print "\n \n \n"
-
-        if ((not os.path.isfile(self.worldFilename)) or parameters["generateWorld"]):
-            subprocess.Popen(["python", "worldGen.py"])
-            time.sleep(3)
-
-        self.world = self.loader.loadModel(self.worldFilename)  # loads the world_size
-        self.world.reparentTo(self.render)  # render the world
-
-    def playerLoader(self):
+    def playerLoader(self) -> None:
         self.player = NodePath("player")
-        self.player.setPos(self.ex.world, tuple(parameters["playerInitPos"]))
-        self.player.setH(self.ex.world, (parameters["playerInitH"]))  # heading angle is 0
+        self.player.setPos(self.ex.world, tuple(self.parameters["playerInitPos"]))
+        self.player.setH(self.ex.world, float(self.parameters["playerInitH"]))
 
         self.windNode = NodePath("wind")
         self.windNode.setPos(self.ex.world, self.player.getPos())
-        self.windNode.setH(self.ex.world, 0)  # heading angle is 0
+        self.windNode.setH(self.ex.world, 0.0)
 
-    # sky load
-    # def createEnvironment(self):
-    #     """
-    #     load fog
-    #     load sky
-    #     setup lights
-    #     Returns:
-    #
-    #     """
-    #     # Fog to hide a performance tweak:
-    #     colour = (0.0, 0.0, 0.0)
-    #     expfog = Fog("scene-wide-fog")
-    #     expfog.setColor(*colour)
-    #     expfog.setExpDensity(0.004)
-    #     render.setFog(expfog)
-    #     self.setBackgroundColor(*colour)
-    #
-    #     # Our sky
-    #     if parameters["loadNullModels"]:  # if null, then create uniform back and sky
-    #         skysphere = loader.loadModel(parameters["skyMapNull"])
-    #     else:
-    #         skysphere = loader.loadModel(parameters["skyMap"])
-    #
-    #     skysphere.setEffect(CompassEffect.make(self.render))
-    #     skysphere.setScale(parameters["maxDistance"])  # bit less than "far"
-    #     skysphere.setZ(-3)
-    #     # NOT render - you'll fly through the sky!:
-    #     if parameters["humanDisplay"]:
-    #         skysphere.reparentTo(self.camera)
-    #     else:
-    #         skysphere.reparentTo(self.cameraCenter)
-    #
-    #     # Our lighting
-    #     # ambientLight = AmbientLight("ambientLight")
-    #     # ambientLight.setColor(Vec4(.6, .6, .6, 1))
-    #     directionalLight = DirectionalLight("directionalLight")
-    #     directionalLight.setDirection(Vec3(-1, -1, -1))
-    #     directionalLight.setColor(Vec4(1, 1, 1, 1))
-    #     directionalLight.setSpecularColor(Vec4(1, 1, 1, 1))
-    #
-    #     directionalLight2 = DirectionalLight("directionalLight")
-    #     directionalLight2.setDirection(Vec3(-1, 1, -1))
-    #     directionalLight2.setColor(Vec4(1, 1, 1, 1))
-    #     directionalLight2.setSpecularColor(Vec4(1, 1, 1, 1))
-    #     directionalLight3 = DirectionalLight("directionalLight")
-    #     directionalLight3.setDirection(Vec3(1, -1, -1))
-    #     directionalLight3.setColor(Vec4(1, 1, 1, 1))
-    #     directionalLight3.setSpecularColor(Vec4(1, 1, 1, 1))
-    #
-    #     directionalLight4 = DirectionalLight("directionalLight")
-    #     directionalLight4.setDirection(Vec3(1, 1, -1))
-    #     directionalLight4.setColor(Vec4(1, 1, 1, 1))
-    #     directionalLight4.setSpecularColor(Vec4(1, 1, 1, 1))
-    #
-    #     # render.setLight(render.attachNewNode(ambientLight))
-    #     render.setLight(render.attachNewNode(directionalLight))
-    #     render.setLight(render.attachNewNode(directionalLight2))
-    #     render.setLight(render.attachNewNode(directionalLight3))
-    #     render.setLight(render.attachNewNode(directionalLight4))
-    #     # directionalLight.setShadowCaster(True, 512, 512)
-    #     # render.setShaderAuto()
-
-    # display regions
-    def initDisplayRegion(self):
-        """
-        make 3 display regions for the 3 monitors which project 3 120degree images panning the full sphere
-        set camera with 120, 140 calculated using geometry fov
-        attach camera to display region
-
-        Returns:
-
-        """
-
+    def initDisplayRegion(self) -> None:
+        """Create 3 side-by-side 120-deg camera regions spanning 360 deg horizontal FOV."""
         dr = self.camNode.getDisplayRegion(0)
-        dr.setActive(0)
+        dr.setActive(False)
 
-        # lens = PerspectiveLens(120, 140)  # tuple(parameters["camFOV"]))
-        lens = PerspectiveLens(120, 140)  # tuple(parameters["camFOV"]))
-        # lens = PerspectiveLens(parameters['camFOV'][0], parameters['camFOV'][1])  # tuple(parameters["camFOV"]))
-        lens.set_fov(120,140)
-        lens.setNear(0.01)
+        lens = PerspectiveLens(120, 140)
+        lens.setFov(120, 140)
+        lens.setNear(0.05)
+        lens.setFar(max(1000.0, float(self.parameters.get("maxDistance", 9999))))
 
-        print "lens is", lens.get_fov()
-        # lens.set_aspect_ratio(2)
-        # lens.setFar(parameters['maxDistance'])
+        display_left = self.win.makeDisplayRegion(0.0, 1.0 / 3.0, 0.0, 1.0)
+        cam_l = Camera("Lcam")
+        cam_l.setLens(lens)
+        self.cameraLeft = self.render.attachNewNode(cam_l)
+        display_left.setCamera(self.cameraLeft)
 
-        displayLeft = self.win.makeDisplayRegion(0, 1 / 3, 0, 1)
-        camL = Camera('Lcam')
-        camL.setLens(lens)
-        self.cameraLeft = self.render.attach_new_node(camL)
-        displayLeft.setCamera(self.cameraLeft)
+        display_center = self.win.makeDisplayRegion(1.0 / 3.0, 2.0 / 3.0, 0.0, 1.0)
+        cam_c = Camera("Ccam")
+        cam_c.setLens(lens)
+        self.cameraCenter = self.render.attachNewNode(cam_c)
+        display_center.setCamera(self.cameraCenter)
 
-        displayCenter = self.win.makeDisplayRegion(1 / 3, 2 / 3, 0, 1)
-        camC = Camera('Ccam')
-        camC.setLens(lens)
-        self.cameraCenter = self.render.attach_new_node(camC)
-        displayCenter.setCamera(self.cameraCenter)
+        display_right = self.win.makeDisplayRegion(2.0 / 3.0, 1.0, 0.0, 1.0)
+        cam_r = Camera("Rcam")
+        cam_r.setLens(lens)
+        self.cameraRight = self.render.attachNewNode(cam_r)
+        display_right.setCamera(self.cameraRight)
 
-        displayRight = self.win.makeDisplayRegion(2 / 3, 1, 0, 1)
-        camR = Camera('Rcam')
-        camR.setLens(lens)
-        self.cameraRight = self.render.attach_new_node(camR)
-        displayRight.setCamera(self.cameraRight)
+        cam_hpr = tuple(self.parameters["camHpr"])
+        for cam in (self.cameraLeft, self.cameraCenter, self.cameraRight):
+            cam.setPos(self.player, 0, 0, 0)
+            cam.setHpr(self.player, cam_hpr)
 
-        self.cameraLeft.setPos(self.player, 0, 0, 0)
-        self.cameraLeft.setHpr(self.player, tuple(parameters["camHpr"]))
-
-        self.cameraCenter.setPos(self.player, 0, 0, 0)
-        self.cameraCenter.setHpr(self.player, tuple(parameters["camHpr"]))
-
-        self.cameraRight.setPos(self.player, 0, 0, 0)
-        self.cameraRight.setHpr(self.player, tuple(parameters["camHpr"]))
-
-    # feedback
-
-    def listener(self):
-        """ Listens to Kinefly Flystate topic"""
-        rospy.Subscriber("/kinefly/flystate", MsgFlystate, self.callback)
-
-    def callback(self, data):
-        """
-        Returns Wing Beat Amplitude Difference from received data
-        Args:
-            data: the data from the subscriber ROS node
-
-        Returns:
-
-        """
-        self.wbad = data.left.angles[0] - data.right.angles[0] + parameters["DCoffset"]
-        self.wbas = data.left.angles[0] + data.right.angles[0]
-        return self.wbad
-
-    def publisher(self, data):
-        """
-        publishes the trajectory data using ROS node
-        Args:
-            data: message in MsgTrajectory format to be published
-
-        Returns:
-
-        """
-        trajectory = rospy.Publisher('trajectory', MsgTrajectory, queue_size=600)
-        trajectory.publish(data)
-
-    def message(self):
-        """
-        generate message of MsgTrajectory
-        sends header with timestamp,
-        current position, orientation
-        wbad, wbas, speed, gain, closedstate
-        trial, servoAngle,valve, quadrant
-        reset to indicate a flag on quad change
-        Returns:
-
-        """
-
-        mes = MsgTrajectory()  # create message
-        mes.header.stamp = rospy.Time.now()  # set time stamp
-        mes.pPos = self.player.getPos()  # set xyz
-        mes.pOri = self.player.getHpr()  # set heading pitch roll
-        mes.speed = self.speed  # set current forward velocity, pixel/s (1px=1m)
-        mes.gain = self.gain  # set current closed loop gain
-        mes.headingControl = self.keyMap["closed"]  # boolean to indicate closed loop state
-        mes.speedControl = self.keyMap['thrust']
-        mes.wbad = parameters["wbad"]  # set wing beat amplitude difference
-        mes.wbas = parameters["wbas"]  # set wing beat amplitude sum
-
-        mes.slip = self.slip
-        mes.groundSpeed = self.groundSpeed
-        mes.trial = self.ex.trial  # trial number. increments after every reset
-        mes.runNum = self.ex.runNum
-        mes.case = self.ex.case
-        mes.servoAngle = self.servoAngle  # servo angle command, may not complete if out of bounds
-        mes.valve1 = self.valve1State  # odour valve state
-        mes.valve2 = self.valve2State  # odour valve state
-        mes.valve3 = self.valve3State  # odour valve state
-        mes.quadrant = self.quadrantIndex + 1  # 0 indexing of python +1 to real qorld quadrant naming
-        mes.reset = self.reset  # boolean flag on quad change
-        mes.isFlying = self.ex.isFlying
-
-        mes.DCoffset = parameters["DCoffset"]
-        mes.packetFrequency = self.odour1.pf #Apple
-        # mes.packetFrequency = self.odour2.pf  # Haw
-
-        mes.packetDuration = self.packetDur
-
-        try:
-            if self.ex.objectPosition[0] is not None:
-                mes.o1Pos = self.ex.objectPosition[0]
-            if self.ex.objectPosition[1] is not None:
-                mes.o2Pos = self.ex.objectPosition[1]
-        except TypeError as e:
-            # print e
-            pass
-            # if not self.mesErrorPrinted:
-            #     print "obj missing"
-            #     self.mesErrorPrinted = True
-            # else:
-            #     # print "no 2nd object"
-            #     pass
-
-        if ls == 'pf':
-            mes.pfStimState = self.ex.stimulus.stimState  # -1 when preStim, stim pf during stim
-        """
-        Recreate heading as though the fly did nothing
-        This is done by cumulative sum of just imposed turns
-        imposedCurrentH is the initial sum=0. As stim is imposed, it adds on
-        to make the imposeHeading
-        """
-
-        if parameters["imposeStimulus"]:
-            mes.impose = self.stim  # imposed heading rate
-
-            # send what the fly's motion caused on heading, negative for ease of view in rqtPlot
-            self.currentImposeResponse = -(self.player.getH() - self.prevH - self.stim)
-            mes.imposeResponse = self.currentImposeResponse
-            # self.imposeResponseArr=np.append(self.imposeResponseArr,mes.imposeResponse)
-            self.prevH = self.player.getH()
-
-            # mes.imposeResponseSmooth=np.mean(self.imposeResponseArr[-self.bin:])
-
-
-            mes.imposeHeading = self.imposedCurrentH + self.stim
-            self.imposedCurrentH = mes.imposeHeading  # copy of the current value for the next frame
-
-            if self.prevStim == 0 and self.stim != 0:
-                self.prevImposeResponse = 0  # pull to zero to remove DC drift
-            mes.imposeResponseHeading = self.currentImposeResponse + self.prevImposeResponse
-            self.prevImposeResponse = mes.imposeResponseHeading
-            # mes.imposeResponse = self.currentImposeResponse  # send what the fly's motion caused on heading
-            # mes.headingMod = self.headingMod
-            # mes.headingResponseMod = self.headingResponseMod
-            mes.compensation = mes.impose - mes.imposeResponse
-            self.prevStim = self.stim
-
-        return mes
-
-    def userOverOdour(self):
-        # update user controlled valve state
-        """
-        The valve is controlled via servo code itself. The servo 99 case changes digital state of pin 13
-
-        """
-        if (self.keyMap["valve1-on"] != 0):
+    def userOverOdour(self) -> None:
+        if self.keyMap["valve1-on"] != 0:
             self.valve1State = 1
-            # base.disableMouse()
-            # base.oobe()
-
-        if (self.keyMap["valve1-off"] != 0):
+        if self.keyMap["valve1-off"] != 0:
             self.valve1State = 0
-        if (self.keyMap["valve2-on"] != 0):
+        if self.keyMap["valve2-on"] != 0:
             self.valve2State = 1
-        if (self.keyMap["valve2-off"] != 0):
+        if self.keyMap["valve2-off"] != 0:
             self.valve2State = 0
 
-    def updateTask(self, task):
-        """
-        calls all update functions, player, camera and bag control
-        updates labels, servoangle, valveState
-        Finally publishes the message and reset reset to false after a reset event
+    def _current_mouse_x(self) -> float | None:
+        if not self.parameters.get("mouseMode", False):
+            return None
+        mw = getattr(self, "mouseWatcherNode", None)
+        if mw is not None and mw.hasMouse():
+            return float(mw.getMouseX())
+        return None
 
-        Args:
-            task: name of task to call
+    def _build_telemetry_packet(self) -> dict[str, Any]:
+        pos = self.player.getPos()
+        ori = self.player.getHpr()
+        pf_state = float(getattr(getattr(self.ex, "stimulus", None), "stimState", 0.0))
 
-        Returns:
-            task.cont, panda internal return value to say , frame call complete,please render the frame
-        """
-        if not parameters["replayWorld"]:
-            try:
-                self.keyHandler()
-            except AttributeError:
-                print "\nwhy are you pressing random keys?\n"
-                pass  # keys for actions in wrong exp
+        if self.parameters.get("imposeStimulus", False):
+            self.currentImposeResponse = -(float(self.player.getH()) - self.prevH - self.stim)
+            self.prevH = float(self.player.getH())
+            self.imposedCurrentH += self.stim
+            if self.prevStim == 0.0 and self.stim != 0.0:
+                self.prevImposeResponse = 0.0
+            self.prevImposeResponse += self.currentImposeResponse
+            self.compensation = self.stim - self.currentImposeResponse
+            self.prevStim = self.stim
+
+        trk = self.lastTrackerSample
+        return self.telemetry.build_packet(
+            p_pos=(float(pos[0]), float(pos[1]), float(pos[2])),
+            p_ori=(float(ori[0]), float(ori[1]), float(ori[2])),
+            wbad=self.wbad,
+            wbas=self.wbas,
+            left_wing=self.leftWing,
+            right_wing=self.rightWing,
+            speed=self.speed,
+            gain=self.gain,
+            heading_control=int(self.keyMap["closed"]),
+            speed_control=int(self.keyMap["thrust"]),
+            slip=self.slip,
+            ground_speed=self.groundSpeed,
+            trial=int(self.ex.trial),
+            run_num=int(self.ex.runNum),
+            case=int(self.ex.case),
+            case_u=0,
+            servo_angle=self.servoAngle,
+            valve1=self.valve1State,
+            valve2=self.valve2State,
+            valve3=self.valve3State,
+            quadrant=int(self.quadrantIndex + 1),
+            bout_frame=int(self.boutFrame),
+            dc_offset=float(self.parameters["DCoffset"]),
+            packet_frequency=float(self.odour1.pf),
+            packet_duration=float(self.packetDur),
+            impose_response=float(self.currentImposeResponse),
+            reset=self.reset,
+            is_flying=bool(self.ex.isFlying),
+            tracker_mode=self.tracker.mode,
+            tracker_connected=trk.connected,
+            tracker_fps=trk.fps,
+        )
+
+    def updateTask(self, task: Any) -> int:
+        p = self.parameters
+        fps = max(1.0, float(p.get("fps", 165)))
+
+        if not p.get("replayWorld", False):
+            # Poll wing tracker (Rekkefly UDP/ZMQ, VirtualFly, Mouse/Simulated, or ROS)
+            pos_now = self.player.getPos()
+            sample = self.tracker.poll(
+                dc_offset=float(p["DCoffset"]),
+                dt=1.0 / fps,
+                mouse_x=self._current_mouse_x(),
+                player_pos=(float(pos_now[0]), float(pos_now[1]), float(pos_now[2])),
+                player_heading_deg=float(self.player.getH()),
+                object_positions=self.ex.objectPosition,
+                odor_active=bool(self.valve1State or self.valve2State),
+                wind_dir_deg=self.windDir,
+            )
+            self.lastTrackerSample = sample
+            self.wbad = sample.wbad
+            self.wbas = sample.wbas
+            self.leftWing = sample.left_rad
+            self.rightWing = sample.right_rad
+
+            self.keyHandler()
             self.bagControl()
-
             self.updatePlayer()
-
-            # print self.ex.sky.skysphere.getHpr()
-            # calls the experiment update task, will pass on if method not overriden
             self.ex.frameUpdateTask()
 
-            x, y, z = self.player.getPos()
-            # 3176609355
-            try:
-                self.windDir = self.windField[int(x), int(y)]
-                # print "windDIr is", self.windDir,int(x), int(y)
+            x, y, _z = self.player.getPos()
+            ix, iy = int(x), int(y)
+            if 0 <= ix < self.windField.shape[0] and 0 <= iy < self.windField.shape[1]:
+                self.windDir = float(self.windField[ix, iy])
 
-            except IndexError:
-                print "reached the edge of the world, please reset"
+            wind_quad = p.get("windQuad", [-3, -3, -2, -2])
+            wind_open = p.get("windQuadOpen", [90, 90, 90, 90])
+            case_idx = int(self.ex.case) % max(1, len(wind_quad))
+            open_idx = int(self.ex.case) % max(1, len(wind_open))
 
-                pass
-
-            if parameters["loadWind"]:
-                if (parameters["windQuad"][self.ex.case] >= 0):
+            if p.get("loadWind", False):
+                wq_val = wind_quad[case_idx]
+                if wq_val >= 0:
                     self.openSlip = False
                     self.openWind = False
-
-                elif (parameters["windQuad"][self.ex.case] == -1):
+                elif wq_val == -1:
                     self.openSlip = False
                     self.openWind = True
-
-                elif (parameters["windQuad"][self.ex.case] == -2):
+                elif wq_val == -2:
                     self.openSlip = True
                     self.openWind = False
-
-                elif (parameters["windQuad"][self.ex.case] == -3):
+                else:
                     self.openSlip = True
                     self.openWind = True
 
-                # print parameters["windQuad"],self.ex.case
-                if (self.openWind):
-                    self.windDir = parameters["windQuadOpen"][self.ex.case]
+                if self.openWind:
+                    self.windDir = float(wind_open[open_idx])
                     self.openServo = True
-                elif (self.openSlip):
-                    self.windDir = parameters["windQuadOpen"][self.ex.case]
+                elif self.openSlip:
+                    self.windDir = float(wind_open[open_idx])
                     self.openServo = False
                 else:
                     self.openServo = False
-                # print "load wind is ",parameters["loadWind"]
-                self.servoAngle = self.windTunnel.update(self.windDir, openLoop=self.openServo)
-                # print "wind dir is",self.windDir
-                # print "open servois",self.openServo
-
-                # if self.reset:
-                #     print "resetting"
-                #     tnow=datetime.now()
-                #     while ((datetime.now()-tnow)<timedelta(seconds=0.01)):
-                #         self.servoAngle = self.windTunnel.update(45, openLoop=True)
-                #         # print "force starting"
-
-                # time.sleep(1)
-                # self.servoAngle = self.windTunnel.update(self.windDir, openLoop=self.openServo)
-
-
-                #
-            #     #
             else:
-                self.windDir = parameters["windQuadOpen"][self.ex.case]
+                self.windDir = float(wind_open[open_idx])
                 self.openServo = True
                 self.openWind = True
                 self.openSlip = True
 
-            # print "load wind is ",parameters["loadWind"]
             self.servoAngle = self.windTunnel.update(self.windDir, openLoop=self.openServo)
 
-            # self.windTunnel(parameters["windDirection"])
-            # print "open",self.openServo,self.openSlip,self.openWind
-            #
-            if parameters["loadOdour"] or self.ex.loadOdour:
+            if p.get("loadOdour", False) or self.ex.loadOdour:
+                if p.get("useValve1", True):
+                    self.valve1State = self.odour1.update(
+                        self.packetDur, pf=self.pf, overRidePf=self.overRidePf
+                    )
+                if p.get("useValve2", False):
+                    self.valve2State = self.odour2.update(
+                        self.packetDur, pf=self.pf, overRidePf=self.overRidePf
+                    )
 
-                if parameters["useValve1"]:
-                    self.valve1State = self.odour1.update(self.packetDur, pf=self.pf, overRidePf=self.overRidePf)
-                if parameters["useValve2"]:
-                    self.valve2State = self.odour2.update(self.packetDur, pf=self.pf, overRidePf=self.overRidePf)
             self.userOverOdour()
-            self.valve1.move(self.valve1State)  # odour1 is now odour2 after swap
-            self.valve2.move(self.valve2State)  # odour2 is now odour1/blank after swap
-
-
-            # self.beep.setVolume(self.valve1State*1)
-            self.beep.setVolume(self.valve2State*1)
+            self.valve1.move(self.valve1State)
+            self.valve2.move(self.valve2State)
+            self.beep.setVolume(float(max(self.valve1State, self.valve2State)))
 
         else:
-            try:
-                self.replayKeyHandler()
-            except AttributeError as e:
-                print "\nwhy are you pressing random keys in replay?\n", e
-                pass  # keys for actions in wrong exp
+            # Replay archived trajectory dataframe using Pandas 2.x .iloc
+            self.replayKeyHandler()
+            assert self.df is not None and self.dfPosHpr is not None
+            n_rows = len(self.dfPosHpr)
+            if n_rows > 0:
+                self.replayFrame = max(0, min(self.replayFrame, n_rows - 1))
+                poshpr = self.dfPosHpr.iloc[self.replayFrame].to_numpy(dtype=float)
+                dfnow = self.df.iloc[self.replayFrame]
 
-            """
-            Replay world sets the current frame poshpr from the dataframe loaded from file
-            If current frame exceeds dataframe, Indexerror catches and finishes playback cleanly
-            Finally it updates the current frame number by playbackIncrement which can be used to speed up playback
-            """
+                self.player.setPosHpr(tuple(poshpr[0:3]), tuple(poshpr[3:6]))
+                self.reset = bool(dfnow["trajectory__reset"])
+                self.speed = float(dfnow["trajectory__speed"])
+                self.gain = float(dfnow["trajectory__gain"])
+                self.wbad = float(dfnow["trajectory__wbad"])
+                self.wbas = float(dfnow["trajectory__wbas"])
+                p["wbad"] = self.wbad
+                p["wbas"] = self.wbas
 
-            # todo can't use until we send proper obj positions
-            try:
+                self.ex.trial = int(dfnow["trajectory__trial"])
+                self.ex.runNum = int(dfnow["trajectory__runNum"])
+                self.ex.case = int(dfnow["trajectory__case"])
+                self.servoAngle = int(dfnow["trajectory__servoAngle"])
+                self.valve1State = int(dfnow["trajectory__valve1"])
+                self.valve2State = int(dfnow["trajectory__valve2"])
+                self.valve3State = int(dfnow["trajectory__valve3"])
+                self.quadrantIndex = int(dfnow["trajectory__quadrant"]) - 1
+                self.ex.isFlying = bool(dfnow["trajectory__isFlying"])
+                p["DCoffset"] = float(dfnow["trajectory__DCoffset"])
+                self.odour1.pf = float(dfnow["trajectory__packetFrequency"])
+                self.beep.setVolume(float(max(self.valve1State, self.valve2State)))
 
-                poshpr = dfPosHpr.ix[self.replayFrame, :].values
-                dfnow = df.ix[self.replayFrame, :]
-                # print "frame is", self.replayFrame
-            except IndexError:
-                print "Finished playback"
-                self.replayFrame-=1
-                poshpr = dfPosHpr.ix[self.replayFrame, :].values
-                dfnow = df.ix[self.replayFrame, :]
-
-                # self.winClose()
-            # print poshpr
-            self.player.setPosHpr(tuple(poshpr[0:3]), tuple(poshpr[3:]))
-            # self.player.setPosHpr(traj.ix[self.replayFrame,:].values)
-
-
-            self.reset = df.trajectory__reset[self.replayFrame]
-
-            self.speed = dfnow["trajectory__speed"]  # set current forward velocity, pixel/s (1px=1m)
-            self.gain = dfnow["trajectory__gain"]  # set current closed loop gain
-            parameters["wbad"] = dfnow["trajectory__wbad"]  # set wing beat amplitude difference
-            parameters["wbas"] = dfnow["trajectory__wbas"]  # set wing beat amplitude sum
-
-            self.ex.trial = dfnow["trajectory__trial"]  # trial number. increments after every reset
-            self.ex.runNum = dfnow["trajectory__runNum"]
-            self.ex.case = dfnow["trajectory__case"]
-            self.servoAngle = dfnow["trajectory__servoAngle"]  # servo angle command, may not complete if out of bounds
-            self.valve1State = dfnow["trajectory__valve1"]  # odour valve state
-            self.valve2State = dfnow["trajectory__valve2"]  # odour valve state
-            self.valve3State = dfnow["trajectory__valve3"]  # odour valve state
-            self.quadrantIndex = dfnow["trajectory__quadrant"] - 1  # 0 indexing of python +1 to real qorld quadrant naming
-            self.ex.isFlying = dfnow["trajectory__isFlying"]
-
-            # self.beep.setVolume(self.valve1State*1)
-            self.beep.setVolume(self.valve2State*1)
-
-
-            parameters["DCoffset"] = dfnow["trajectory__DCoffset"]
-            self.odour1.pf = dfnow["trajectory__packetFrequency"]  # Apple
-            # self.odour2.pf  # Haw
-
-
-
-            if self.reset:
-                self.replayReset()
-                # self.ex.case = df.trajectory__case[self.replayFrame]
-                # self.ex.trial = df.trajectory__trial[self.replayFrame]
-                # self.ex.runNum = df.trajectory__runNum[self.replayFrame]
-                # self.ex.resetPosition()#this happens only in replay
-                # diff=self.replayFrame- np.asarray(self.replayResetList)
-                # self.replayCurrentStim=np.argmin((diff) * ((diff) > 0) * 1) - 1
-                # print "the frame now is",self.replayFrame
-            if self.replayPause == 0:
-                self.replayFrame += parameters["playbackIncrement"]
+                if self.reset:
+                    self.replayReset()
+                if not self.replayPause and self.replayFrame < n_rows - 1:
+                    self.replayFrame = min(
+                        n_rows - 1, self.replayFrame + int(p.get("playbackIncrement", 1))
+                    )
+            self.frame += 1
 
         self.updateCamera()
 
-        self.displacement = self.player.getPos() - (self.prevPos)
+        displacement = self.player.getPos() - self.prevPos
         self.prevPos = self.player.getPos()
-        self.slip = np.rad2deg(np.arctan2(self.displacement[1], self.displacement[0]))
-        self.slip = (((self.slip + 180) % 360) - 180 - 90) % 360  # change from -180 to 180 to 0 to 360
-        self.groundSpeed = np.linalg.norm(self.displacement) * parameters["fps"]
-        # print ("ground sped is"),self.groundSpeed
-        # print "anglke is", self.slip
-        # print self.displacement
-        self.publisher(self.message())
+        raw_slip = float(np.rad2deg(np.arctan2(float(displacement[1]), float(displacement[0]))))
+        self.slip = float((((raw_slip + 180.0) % 360.0) - 180.0 - 90.0) % 360.0)
+        self.groundSpeed = float(math.sqrt(displacement.lengthSquared()) * fps)
+
+        packet = self._build_telemetry_packet()
+        self.telemetry.publish_packet(packet)
+
+        if self.bagRecordingState and hasattr(self, "trajBagger"):
+            o1 = self.ex.objectPosition[0] if len(self.ex.objectPosition) > 0 else None
+            o2 = self.ex.objectPosition[1] if len(self.ex.objectPosition) > 1 else None
+            pf_st = float(getattr(getattr(self.ex, "stimulus", None), "stimState", 0.0))
+            self.trajBagger.record_frame(packet, o1_pos=o1, o2_pos=o2, impose=self.stim, pf_stim_state=pf_st)
+
+        self.updateHud()
         self.reset = False
+
+        if self.max_frames is not None and self.frame >= self.max_frames:
+            if self.screenshot_path is not None:
+                self.capture_screenshot(self.screenshot_path)
+                self.screenshot_path = None
+            self.cleanup()
+            self.taskMgr.stop()
+            return Task.done
 
         return Task.cont
 
-    def replayReset(self):
-        self.ex.case = df.trajectory__case[self.replayFrame]
-        self.ex.trial = df.trajectory__trial[self.replayFrame]
-        self.ex.runNum = df.trajectory__runNum[self.replayFrame]
-        self.ex.resetPosition()  # this happens only in replay
-        diff = self.replayFrame - np.asarray(self.replayResetList)
-        self.replayCurrentStim = np.argmin((diff) * ((diff) > 0) * 1) - 1
-        print "the frame now is", self.replayFrame
+    def replayReset(self) -> None:
+        if self.df is None:
+            return
+        row = self.df.iloc[self.replayFrame]
+        self.ex.case = int(row["trajectory__case"])
+        self.ex.trial = int(row["trajectory__trial"])
+        self.ex.runNum = int(row["trajectory__runNum"])
+        self.ex.resetPosition()
+        if self.replayResetList:
+            diff = self.replayFrame - np.asarray(self.replayResetList)
+            self.replayCurrentStim = int(np.argmin(diff * ((diff > 0) * 1)) - 1)
 
-    def updatePlayer(self):
-        """
-    tries to replay past poshpr, else updates it using wbad
+    def updatePlayer(self) -> None:
+        p = self.parameters
+        fps = max(1.0, float(p.get("fps", 165)))
+        climb_factor = 0.008
+        bank_factor = 1.0
+        p["wbad"] = self.wbad
+        p["wbas"] = self.wbas
 
-    listens to keyboard to update values
-    closed and open loop
-    climb and fall
-    turn cw and ccw
-    throttle and handbrake
-    handbrake and translation
-    gain and DC offset
-    respects space time boundary conditions
-
-    Returns:
-        None
-    """
-
-        """
-        the factors are essentially keyboard gains. On user input via keyboard, the gain with which the action
-        happens is controlled by these numbers
-        There is a fps invariant factor which is implemented using a frame time to normalize for computing power
-        """
-
-        # global prevPos, currentPos, ax, fig, treePos, redPos Global Clock by default,
-        # panda runs as fast as it can frame to frame
-        # scalefactor = self.speed/parameters['fps']# * (globalClock.getDt())
-        climbfactor = 0.008
-        bankfactor = 1
-        parameters["wbad"] = self.wbad
-        parameters["wbas"] = self.wbas
-
-        # do the decay time check here, so you don't get a 1 or 2 frame move because of the old speed
         if self.decayTime > 82:
-
-            self.speed = 0
+            self.speed = 0.0
             self.keyMap["closed"] = 0
-            # self.decayTime -= 1
-
         elif 0 < self.decayTime <= 82:
-
             self.keyMap["closed"] = self.closedMemory
-            # self.decayTime -= 1
-
         elif self.decayTime == 0:
             self.speed = self.speedMemory
-            # self.decayTime -= 1
-
-        else:
-            # print 'how did decay be negative?'
-            pass
-        # finally step down
         self.decayTime -= 1
 
-        # impose stimulus and exit once out of bounds
-        if parameters["imposeStimulus"]:
-            try:
-                self.stim = self.stimList[self.frame]
-            except IndexError:
-                parameters["imposeStimulus"] = False
-                print "\n \n impose Stimulus Complete \n \n"
+        if p.get("imposeStimulus", False) and self.stimList is not None:
+            if self.frame < len(self.stimList):
+                self.stim = float(self.stimList[self.frame])
+            else:
+                p["imposeStimulus"] = False
+                self.stim = 0.0
 
-        # closed loop
-        """
-        In closed loop, the current heading is updated by adding(subtracting) a value that is product of
-        wbad and gain.
-        Heading is defined counterclockwise in degrees.
-        wbad is left-right. positive wbad is left>right --> right turn --> heading increase cw.
-        Therefore, the negative sign in effect brings about the negative feedback and makes coherent reality.
+        # Closed-loop heading law: H_deg <- H_deg - wbad_rad * gain
+        if self.keyMap["closed"] != 0:
+            self.player.setH(float(self.player.getH()) - float(p["wbad"]) * self.gain)
 
-        In human mode, there is a button on activaqtion, a key down is left and key up is right.
-        This is a costant race to keep stable and inactivity is not a solution.
-        One has to constantly osscilate up down to keep heading steady.
+        # Closed-loop speed/thrust law (guarded against zero denominator)
+        if self.keyMap["thrust"] != 0:
+            min_wbas = float(p.get("minWbas", 1.5))
+            max_wbas = float(p.get("maxWbas", 3.0))
+            min_spd = float(p.get("minFlightSpeed", 0.2))
+            max_spd = float(p.get("maxFlightSpeed", 1.5))
+            denom = max_wbas - min_wbas
+            if abs(denom) > 1e-6:
+                ratio = (float(p["wbas"]) - min_wbas) / denom
+                self.speed = min_spd + max(0.0, min(1.5, ratio)) * (max_spd - min_spd)
+            else:
+                self.speed = max_spd
 
-        """
-        #
-        # if parameters["mouseMode"]:
-        #     if self.mouseWatcherNode.hasMouse():
-        #         # x = self.mouseWatcherNode.getMouseX()
-        #         # sets wbad to a clamped value of mouseY pos*gain
-        #         clamp = 0.5
-        #         parameters["wbad"] = self.clamp(1 *
-        #                                         parameters["gain"] * self.mouseWatcherNode.getMouseX(), -clamp,
-        #                                         clamp)
+        if self.keyMap["left"] != 0:
+            self.player.setH(float(self.player.getH()) + bank_factor)
+        elif self.keyMap["right"] != 0:
+            self.player.setH(float(self.player.getH()) - bank_factor)
 
-        if (self.keyMap["closed"] != 0):
-            self.player.setH(self.player.getH() - parameters["wbad"] * self.gain)
-        if (self.keyMap["thrust"] != 0):
-            # self.player.setH(self.player.getH() - parameters["wbad"] * self.gain)
-            self.speed = ((parameters["wbas"] - parameters["minWbas"]) *
-                          (parameters["maxFlightSpeed"] - parameters["minFlightSpeed"]) /
-                          (parameters["maxWbas"] - parameters["minWbas"])) \
-                         + parameters["minFlightSpeed"]
-            # #
-            # self.player.setP(((parameters["wbas"]-parameters["minWbas"])*
-            #                      (parameters["maxFlightSpeed"]-parameters["minFlightSpeed"])/
-            #                      (parameters["maxWbas"]-parameters["minWbas"]))\
-            #                     +parameters["minFlightSpeed"]
-            # )
-        # if (self.keyMap["human"] != 0):
-        #     self.player.setH(self.player.getH() + self.keyMap["hRight"] * self.gain)
-
-        # Left and Right
-        """
-        this is actually turn ccw and cw. The increment is bankfactor
-        """
-        if (self.keyMap["left"] != 0):  # and self.speed > 0.0):
-            self.player.setH(self.player.getH() + bankfactor)
-        elif (self.keyMap["right"] != 0):  # and self.speed > 0.0):
-            self.player.setH(self.player.getH() - bankfactor)
-
-        #
-        # right = base.camera.getNetTransform().getMat().getRow3(0)
-        # right.setZ(0)
-        # right.normalize()
-        # if (self.controlMap["strafe-left"] != 0):
-        #     base.camera.setPos(base.camera.getPos() - right * (elapsed * speed))
-        # if (self.controlMap["strafe-right"] != 0):
-        #     base.camera.setPos(base.camera.getPos() + right * (elapsed * speed))
-
-        if (self.keyMap["strafeL"] != 0):  # and self.speed > 0.0):
+        if self.keyMap["strafeL"] != 0:
             right = self.player.getNetTransform().getMat().getRow3(0)
             right.setZ(0)
             right.normalize()
-            self.player.setPos(self.player.getPos() - right * (self.speed / parameters['fps']))
+            self.player.setPos(self.player.getPos() - right * (self.speed / fps))
 
-        if (self.keyMap["strafeR"] != 0):  # and self.speed > 0.0):
+        if self.keyMap["strafeR"] != 0:
             right = self.player.getNetTransform().getMat().getRow3(0)
             right.setZ(0)
             right.normalize()
-            self.player.setPos(self.player.getPos() + right * (self.speed / parameters['fps']))
+            self.player.setPos(self.player.getPos() + right * (self.speed / fps))
 
-        # Climb and Fall
-        """
-        this is strictly not climb and fall. It is actually Z up and Z down.
-        when key press, z is incremented (decrenmented) by climbfactor
-        """
-        if (self.keyMap["climb"] != 0):  # and self.speed > 0.00):
-            self.player.setZ(self.player.getZ() + climbfactor)
-            # print "z is ", self.player.getZ()
+        if self.keyMap["climb"] != 0:
+            self.player.setZ(float(self.player.getZ()) + climb_factor)
+        elif self.keyMap["fall"] != 0:
+            self.player.setZ(float(self.player.getZ()) - climb_factor)
 
-        elif (self.keyMap["fall"] != 0):  # and self.speed > 0.00):
-            self.player.setZ(self.player.getZ() - climbfactor)
-            # print "z is ", self.player.getZ()
+        spd_inc = float(p.get("speedIncrement", 0.05))
+        if self.keyMap["accelerate"] != 0:
+            self.speed += spd_inc
+        elif self.keyMap["decelerate"] != 0:
+            self.speed -= spd_inc
 
-        # throttle control
-        """
-        this updates the speed
-        handbrake sets speed to zero
-        """
-        if (self.keyMap["accelerate"] != 0):
-            self.speed += parameters["speedIncrement"]
-
-        elif (self.keyMap["decelerate"] != 0):
-            self.speed -= parameters["speedIncrement"]
-
-        if (self.keyMap["accelerateWind"] != 0):
-            self.windSpeed += parameters["speedIncrement"]
+        if self.keyMap["accelerateWind"] != 0:
+            self.windSpeed += spd_inc
             self.keyMap["accelerateWind"] = 0
-            print "windspeed is ", self.windSpeed
-
-        elif (self.keyMap["decelerateWind"] != 0):
-            self.windSpeed -= parameters["speedIncrement"]
+        elif self.keyMap["decelerateWind"] != 0:
+            self.windSpeed -= spd_inc
             self.keyMap["decelerateWind"] = 0
 
-            print "windspeed is ", self.windSpeed
+        if self.keyMap["handBrake"] != 0:
+            self.speed = 0.0
 
-        # handbrake
-        if (self.keyMap["handBrake"] != 0):
-            self.speed = 0
-
-        # todo.fix latency of one frame move forwards
-        """
-        This finally updates the position of the player, there is adelay of one frame in speed update.
-
-        """
         if not self.openSlip:
             self.windNode.setPos(self.player.getPos())
-            self.windNode.setH(self.windDir + 90)
-            self.player.setY(self.windNode, self.windSpeed / parameters['fps'])
+            self.windNode.setH(float(self.windDir) + 90.0)
+            self.player.setY(self.windNode, self.windSpeed / fps)
 
-        self.player.setY(self.player, self.speed / parameters['fps'])
+        self.player.setY(self.player, self.speed / fps)
 
-        # update gain
-        """
-        THis updates gain by gainIncrement
-        """
-        if (self.keyMap["gain-up"] != 0):
-            self.gain += parameters["gainIncrement"]
-            print "gain is", self.gain
-        elif (self.keyMap["gain-down"] != 0):
-            self.gain -= parameters["gainIncrement"]
-            print "gain is ", self.gain
+        gain_inc = float(p.get("gainIncrement", 0.02))
+        if self.keyMap["gain-up"] != 0:
+            self.gain += gain_inc
+        elif self.keyMap["gain-down"] != 0:
+            self.gain -= gain_inc
 
-        if (self.keyMap["lrGain-down"] != 0):
-            parameters["lrGain"] -= parameters["gainIncrement"]
-            print "lrGain is ", parameters["lrGain"]
+        if self.keyMap["lrGain-down"] != 0:
+            p["lrGain"] = float(p.get("lrGain", 1.0)) - gain_inc
 
-        # update DCoffset
-        """
+        dc_inc = float(p.get("DCoffsetIncrement", 0.001))
+        if self.keyMap["DCoffset-up"] != 0:
+            p["DCoffset"] = float(p["DCoffset"]) + dc_inc
+        if self.keyMap["DCoffset-down"] != 0:
+            p["DCoffset"] = float(p["DCoffset"]) - dc_inc
 
-        DC offset is to fix individual errors in allignment of wbad and tethering
-        When a fly "intends" to fly straight, the wbad should be around 0.
-        But due to geometry errors and position errors, the zero is not zero.
-        The DC offset adds or subtracts a constant amount to set to zero
-        """
-        if (self.keyMap["DCoffset-up"] != 0):
-            parameters["DCoffset"] += parameters["DCoffsetIncrement"]
-            print "ofset is ", parameters["DCoffset"]
+        max_dist = float(p.get("maxDistance", 9999))
+        if float(self.player.getZ()) > max_dist:
+            self.player.setZ(max_dist)
+        elif float(self.player.getZ()) < 0.0:
+            self.player.setZ(0.0)
 
-        if (self.keyMap["DCoffset-down"] != 0):
-            parameters["DCoffset"] -= parameters["DCoffsetIncrement"]
-            print "ofset is ", parameters["DCoffset"]
-
-        # respect max camera distance else you cannot see the floor post loop the loop!
-        if (self.player.getZ() > parameters["maxDistance"]):
-            self.player.setZ(parameters["maxDistance"])
-
-        elif (self.player.getZ() < 0):
-            self.player.setZ(0)
-
-        # if in quad mode, teleport to one random quadrant when you hit boundary
-        # else stay where you are
-
-        if (self.player.getX() < 0) or (self.player.getX() > parameters["worldSize"]) or \
-                (self.player.getY() < 0) or (self.player.getY() > parameters["worldSize"]):
-
-            if parameters['quad']:
+        world_size = float(p.get("worldSize", 1025))
+        px, py = float(self.player.getX()), float(self.player.getY())
+        if px < 0.0 or px > world_size or py < 0.0 or py > world_size:
+            if p.get("quad", False):
                 self.ex.resetPosition()
-                # else:
-                #     self.player.setX(self.player.getX)
-                #     self.player.setY(self.player.setY)
-                # todo. fix out of bounds
+            else:
+                self.player.setX(max(0.0, min(world_size, px)))
+                self.player.setY(max(0.0, min(world_size, py)))
 
-        # if hitting the midway mark, reset in quad mode, else carry on
-        # if parameters['quad']:
-        #     if  (self.player.getX() > parameters["offset"] and self.player.getX() < (parameters["offset"] + 1)) or \
-        #         (self.player.getY() > parameters["offset"] and self.player.getY() < (parameters["offset"] + 1)):
-        #         self.ex.resetPosition()
+        if p.get("resetObject", False) and self.ex.reachedDestination():
+            self.ex.resetPosition()
 
-        # todo.fix document and clean the timer
-
-
-        if parameters['resetObject']:
-            if self.ex.reachedDestination():
-                self.ex.resetPosition()
-
-        # todo.delete Quad is non existenent
-
-        # reset position by user input
-        # for i in range(4):
-        #     if (self.keyMap["quad" + str(i + 1)] != 0):
-        #         self.ex.resetPosition(i + 1)
-        #         time.sleep(0.15)
-        #
-
-
-
-        if parameters["imposeStimulus"]:
-            self.player.setH(self.player.getH() + self.stim)
-
-        # if imposing turns, don't change quad after too long a bout
-        if not parameters["imposeStimulus"]:
+        if p.get("imposeStimulus", False):
+            self.player.setH(float(self.player.getH()) + self.stim)
+        else:
             self.tooLongBoutReset()
 
         self.frame += 1
-        # """
-        # tries to replay past poshpr, else updates it using wbad
-        #
-        # listens to keyboard to update values
-        # closed and open loop
-        # climb and fall
-        # turn cw and ccw
-        # throttle and handbrake
-        # handbrake and translation
-        # gain and DC offset
-        # respects space time boundary conditions
-        #
-        # Returns:
-        #     None
-        # """
-        # if not parameters["replayWorld"]:
-        #
-        #
-        #     """
-        #     the factors are essentially keyboard gains. On user input via keyboard, the gain with which the action
-        #     happens is controlled by these numbers
-        #     There is a fps invariant factor which is implemented using a frame time to normalize for computing power
-        #     """
-        #
-        #     # global prevPos, currentPos, ax, fig, treePos, redPos Global Clock by default,
-        #     # panda runs as fast as it can frame to frame
-        #     # scalefactor = self.speed/parameters['fps']# * (globalClock.getDt())
-        #     climbfactor = 0.008
-        #     bankfactor = 1
-        #     parameters["wbad"] = self.wbad
-        #     parameters["wbas"] = self.wbas
-        #
-        #     # do the decay time check here, so you don't get a 1 or 2 frame move because of the old speed
-        #     if self.decayTime > 82:
-        #
-        #         self.speed = 0
-        #         self.keyMap["closed"] = 0
-        #         self.decayTime -= 1
-        #
-        #     elif 0 < self.decayTime <= 82:
-        #
-        #         self.keyMap["closed"] = self.closedMemory
-        #         self.decayTime -= 1
-        #
-        #     elif self.decayTime == 0:
-        #         self.speed = self.speedMemory
-        #         self.decayTime -= 1
-        #
-        #     #impose stimulus and exit once out of bounds
-        #     if parameters["imposeStimulus"]:
-        #         try:
-        #             self.stim = self.stimList[self.frame]
-        #         except IndexError:
-        #             parameters["imposeStimulus"] = False
-        #             print "\n \n impose Stimulus Complete \n \n"
-        #
-        #     # closed loop
-        #     """
-        #     In closed loop, the current heading is updated by adding(subtracting) a value that is product of
-        #     wbad and gain.
-        #     Heading is defined counterclockwise in degrees.
-        #     wbad is left-right. positive wbad is left>right --> right turn --> heading increase cw.
-        #     Therefore, the negative sign in effect brings about the negative feedback and makes coherent reality.
-        #
-        #     In human mode, there is a button on activaqtion, a key down is left and key up is right.
-        #     This is a costant race to keep stable and inactivity is not a solution.
-        #     One has to constantly osscilate up down to keep heading steady.
-        #
-        #     """
-        #     #
-        #     # if parameters["mouseMode"]:
-        #     #     if self.mouseWatcherNode.hasMouse():
-        #     #         # x = self.mouseWatcherNode.getMouseX()
-        #     #         # sets wbad to a clamped value of mouseY pos*gain
-        #     #         clamp = 0.5
-        #     #         parameters["wbad"] = self.clamp(1 *
-        #     #                                         parameters["gain"] * self.mouseWatcherNode.getMouseX(), -clamp,
-        #     #                                         clamp)
-        #
-        #     if (self.keyMap["closed"] != 0):
-        #         self.player.setH(self.player.getH() - parameters["wbad"] * self.gain)
-        #
-        #     if (self.keyMap["thrust"] != 0):
-        #         self.player.setH(self.player.getH() - parameters["wbad"] * self.gain)
-        #         self.speed=((parameters["wbas"]-parameters["minWbas"])*
-        #                              (parameters["maxFlightSpeed"]-parameters["minFlightSpeed"])/
-        #                              (parameters["maxWbas"]-parameters["minWbas"]))\
-        #                             +parameters["minFlightSpeed"]
-        #         # #
-        #         # self.player.setP(((parameters["wbas"]-parameters["minWbas"])*
-        #         #                      (parameters["maxFlightSpeed"]-parameters["minFlightSpeed"])/
-        #         #                      (parameters["maxWbas"]-parameters["minWbas"]))\
-        #         #                     +parameters["minFlightSpeed"]
-        #         # )
-        #     # if (self.keyMap["human"] != 0):
-        #     #     self.player.setH(self.player.getH() + self.keyMap["hRight"] * self.gain)
-        #
-        #     # Left and Right
-        #     """
-        #     this is actually turn ccw and cw. The increment is bankfactor
-        #     """
-        #     if (self.keyMap["left"] != 0):  # and self.speed > 0.0):
-        #         self.player.setH(self.player.getH() + bankfactor)
-        #     elif (self.keyMap["right"] != 0):  # and self.speed > 0.0):
-        #         self.player.setH(self.player.getH() - bankfactor)
-        #
-        #     # Climb and Fall
-        #     """
-        #     this is strictly not climb and fall. It is actually Z up and Z down.
-        #     when key press, z is incremented (decrenmented) by climbfactor
-        #     """
-        #     if (self.keyMap["climb"] != 0):  # and self.speed > 0.00):
-        #         self.player.setZ(self.player.getZ() + climbfactor)
-        #         # print "z is ", self.player.getZ()
-        #
-        #     elif (self.keyMap["fall"] != 0):  # and self.speed > 0.00):
-        #         self.player.setZ(self.player.getZ() - climbfactor)
-        #         # print "z is ", self.player.getZ()
-        #
-        #     # throttle control
-        #     """
-        #     this updates the speed until top speed
-        #     handbrake sets speed to zero
-        #     """
-        #     if (self.keyMap["accelerate"] != 0):
-        #         self.speed += parameters["speedIncrement"]
-        #         if (self.speed > parameters["maxSpeed"]):
-        #             self.speed = parameters["maxSpeed"]
-        #     elif (self.keyMap["decelerate"] != 0):
-        #         self.speed -= parameters["speedIncrement"]
-        #
-        #     # handbrake
-        #     if (self.keyMap["handBrake"] != 0):
-        #         self.speed = 0
-        #
-        #     # todo.fix latency of one frame move forwards
-        #     """
-        #     This finally updates the position of the player, there is adelay of one frame in speed update.
-        #
-        #     """
-        #     self.player.setY(self.player, self.speed/parameters['fps'])
-        #
-        #     # update gain
-        #     """
-        #     THis updates gain by gainIncrement
-        #     """
-        #     if (self.keyMap["gain-up"] != 0):
-        #         self.gain += parameters["gainIncrement"]
-        #         print "gain is", self.gain
-        #     elif (self.keyMap["gain-down"] != 0):
-        #         self.gain -= parameters["gainIncrement"]
-        #         print "gain is ", self.gain
-        #
-        #     if (self.keyMap["lrGain-down"] != 0):
-        #         parameters["lrGain"] -= parameters["gainIncrement"]
-        #         print "lrGain is ", parameters["lrGain"]
-        #
-        #     # update DCoffset
-        #     """
-        #
-        #     DC offset is to fix individual errors in allignment of wbad and tethering
-        #     When a fly "intends" to fly straight, the wbad should be around 0.
-        #     But due to geometry errors and position errors, the zero is not zero.
-        #     The DC offset adds or subtracts a constant amount to set to zero
-        #     """
-        #     if (self.keyMap["DCoffset-up"] != 0):
-        #         parameters["DCoffset"] += parameters["DCoffsetIncrement"]
-        #         print "ofset is ", parameters["DCoffset"]
-        #
-        #     if (self.keyMap["DCoffset-down"] != 0):
-        #         parameters["DCoffset"] -= parameters["DCoffsetIncrement"]
-        #         print "ofset is ", parameters["DCoffset"]
-        #
-        #
-        #     # respect max camera distance else you cannot see the floor post loop the loop!
-        #     if (self.player.getZ() > parameters["maxDistance"]):
-        #         self.player.setZ(parameters["maxDistance"])
-        #
-        #     elif (self.player.getZ() < 0):
-        #         self.player.setZ(0)
-        #
-        #
-        #     # if in quad mode, teleport to one random quadrant when you hit boundary
-        #     # else stay where you are
-        #
-        #     if  (self.player.getX() < 0) or (self.player.getX() > parameters["worldSize"]) or \
-        #         (self.player.getY() < 0) or (self.player.getY() > parameters["worldSize"]):
-        #
-        #         if parameters['quad']:
-        #             self.ex.resetPosition()
-        #         # else:
-        #         #     self.player.setX(self.player.getX)
-        #         #     self.player.setY(self.player.setY)
-        #         #todo. fix out of bounds
-        #
-        #     #if hitting the midway mark, reset in quad mode, else carry on
-        #     # if parameters['quad']:
-        #     #     if  (self.player.getX() > parameters["offset"] and self.player.getX() < (parameters["offset"] + 1)) or \
-        #     #         (self.player.getY() > parameters["offset"] and self.player.getY() < (parameters["offset"] + 1)):
-        #     #         self.ex.resetPosition()
-        #
-        #     # todo.fix document and clean the timer
-        #
-        #
-        #     if parameters['resetObject']:
-        #         if self.ex.reachedDestination():
-        #             self.ex.resetPosition()
-        #
-        #     #todo.delete Quad is non existenent
-        #
-        #     # reset position by user input
-        #     # for i in range(4):
-        #     #     if (self.keyMap["quad" + str(i + 1)] != 0):
-        #     #         self.ex.resetPosition(i + 1)
-        #     #         time.sleep(0.15)
-        #     #
-        #
-        #
-        #
-        #     if parameters["imposeStimulus"]:
-        #         self.player.setH(self.player.getH() + self.stim)
-        #
-        #     # if imposing turns, don't change quad after too long a bout
-        #     if not parameters["imposeStimulus"]:
-        #         self.tooLongBoutReset()
-        #
-        #     self.frame += 1
-        # else:
-        #
-        #     """
-        #     Replay world sets the current frame poshpr from the dataframe loaded from file
-        #     If current frame exceeds dataframe, Indexerror catches and finishes playback cleanly
-        #     Finally it updates the current frame number by playbackIncrement which can be used to speed up playback
-        #     """
-        #     #todo can't use until we send proper obj positions
-        #     try:
-        #
-        #         poshpr = dfPosHpr.ix[self.replayFrame, :].values
-        #         print "frame is", self.replayFrame
-        #     except IndexError:
-        #         print "Finished playback"
-        #         self.winClose()
-        #     # print poshpr
-        #     self.player.setPosHpr(tuple(poshpr[0:3]), tuple(poshpr[3:]))
-        #     # self.player.setPosHpr(traj.ix[self.replayFrame,:].values)
-        #
-        #     self.replayFrame += parameters["playbackIncrement"]
 
-    def replayKeyHandler(self):
+    def replayKeyHandler(self) -> None:
         if self.replayKeyMap["pause"] == 1:
             self.replayPause = True
             self.replayKeyMap["pause"] = 0
-            print self.replayPause
-
-            # self.replayKeyMap['pause']=0
         elif self.replayKeyMap["play"] == 1:
             self.replayPause = False
             self.replayKeyMap["play"] = 0
 
-            # self.replayKeyMap['play'] = 0
-
         if self.replayKeyMap["prevStim"] != 0:
-            self.replayCurrentStim -= 1
-            try:
+            self.replayCurrentStim = max(0, self.replayCurrentStim - 1)
+            if self.replayCurrentStim < len(self.replayResetList):
                 self.replayFrame = self.replayResetList[self.replayCurrentStim] + 1
                 self.replayReset()
-
-            except IndexError:
-                print "you've reached the end"
             self.replayKeyMap["prevStim"] = 0
-            print ("replayFrame is"), self.replayFrame
         elif self.replayKeyMap["nextStim"] != 0:
             self.replayCurrentStim += 1
-            self.replayKeyMap["nextStim"] = 0
-            try:
+            if self.replayCurrentStim < len(self.replayResetList):
                 self.replayFrame = self.replayResetList[self.replayCurrentStim] + 1
                 self.replayReset()
+            self.replayKeyMap["nextStim"] = 0
 
-            except IndexError:
-                print "you've reached the end"
-
-            print ("replayFrame is"), self.replayFrame
-
-        if self.replayKeyMap['prevFrame'] != 0:
-            self.replayFrame -= 1
-            self.replayKeyMap['prevFrame'] = 0
-
-        elif self.replayKeyMap['nextFrame'] != 0:
+        if self.replayKeyMap["prevFrame"] != 0:
+            self.replayFrame = max(0, self.replayFrame - 1)
+            self.replayKeyMap["prevFrame"] = 0
+        elif self.replayKeyMap["nextFrame"] != 0:
             self.replayFrame += 1
-            self.replayKeyMap['nextFrame'] = 0
+            self.replayKeyMap["nextFrame"] = 0
 
         if self.replayKeyMap["stepBack1x"] != 0:
-            self.replayFrame -= 1 * self.replayX
+            self.replayFrame = max(0, self.replayFrame - 1 * self.replayX)
             self.replayKeyMap["stepBack1x"] = 0
         elif self.replayKeyMap["stepFwd1x"] != 0:
             self.replayFrame += 1 * self.replayX
             self.replayKeyMap["stepFwd1x"] = 0
 
         if self.replayKeyMap["stepBack4x"] != 0:
-            self.replayFrame -= 4 * self.replayX
+            self.replayFrame = max(0, self.replayFrame - 4 * self.replayX)
             self.replayKeyMap["stepBack4x"] = 0
         elif self.replayKeyMap["stepFwd4x"] != 0:
             self.replayFrame += 4 * self.replayX
             self.replayKeyMap["stepFwd4x"] = 0
 
         if self.replayKeyMap["stepBack16x"] != 0:
-            self.replayFrame -= 16 * self.replayX
-            self.replayKeyMap["stepBack1x"] = 0
+            self.replayFrame = max(0, self.replayFrame - 16 * self.replayX)
+            self.replayKeyMap["stepBack16x"] = 0  # Fixed bug: previously reset stepBack1x
         elif self.replayKeyMap["stepFwd16x"] != 0:
             self.replayFrame += 16 * self.replayX
             self.replayKeyMap["stepFwd16x"] = 0
 
-    def keyHandler(self):
+    def keyHandler(self) -> None:
+        p = self.parameters
+        dc_inc = float(p.get("DCoffsetIncrement", 0.001))
+
         if self.keyMap["packetDur-down"] != 0:
-            self.packetDur -= 0.0001
-            print "packetDur is now", self.packetDur
+            self.packetDur = max(0.001, self.packetDur - 0.0001)
         if self.keyMap["packetDur-up"] != 0:
             self.packetDur += 0.0001
-            print "packetDur is now", self.packetDur
 
-        # # update user controlled valve state
-        # """
-        # The valve is controlled via servo code itself. The servo 99 case changes digital state of pin 13
-        #
-        # """
-        # if (self.keyMap["valve1-on"] != 0):
-        #     self.valve1State = 1
-        # if (self.keyMap["valve1-off"] != 0):
-        #     self.valve1State = 0
-        # if (self.keyMap["valve2-on"] != 0):
-        #     self.valve2State = 1
-        # if (self.keyMap["valve2-off"] != 0):
-        #     self.valve2State = 0
-        if (self.keyMap["resetPos"] != 0):
+        if self.keyMap["resetPos"] != 0:
             self.ex.resetPosition()
             self.keyMap["resetPos"] = 0
 
-        if (self.keyMap["a-up"] != 0):
-            parameters["minWbas"] += parameters["DCoffsetIncrement"]
-            print "wbas scalers is ", parameters["minWbas"]
-            # self.patchl += self.patchIncrement
-            # self.ex.patch1.setScale((self.patchl, 1, self.patchw))
-            # self.ex.patch2.setScale((self.patchl, 1, self.patchw))
-            # print "patch scale pos is", self.patchx, self.patchy, self.patchl, self.patchw
+        if self.keyMap["a-up"] != 0:
+            p["minWbas"] = float(p["minWbas"]) + dc_inc
+        if self.keyMap["a-down"] != 0:
+            p["minWbas"] = float(p["minWbas"]) - dc_inc
+        if self.keyMap["b-up"] != 0:
+            p["maxWbas"] = float(p["maxWbas"]) + dc_inc
+        if self.keyMap["b-down"] != 0:
+            p["maxWbas"] = float(p["maxWbas"]) - dc_inc
+        if self.keyMap["c-up"] != 0:
+            p["minFlightSpeed"] = float(p["minFlightSpeed"]) + dc_inc
+        if self.keyMap["c-down"] != 0:
+            p["minFlightSpeed"] = float(p["minFlightSpeed"]) - dc_inc
+        if self.keyMap["d-up"] != 0:
+            p["maxFlightSpeed"] = float(p["maxFlightSpeed"]) + dc_inc
+        if self.keyMap["d-down"] != 0:
+            p["maxFlightSpeed"] = float(p["maxFlightSpeed"]) - dc_inc
 
-        if (self.keyMap["a-down"] != 0):
-            parameters["minWbas"] -= parameters["DCoffsetIncrement"]
-            print "wbas scalers is ", parameters["minWbas"]
-            self.patchl -= self.patchIncrement
-            self.ex.patch1.setScale((self.patchl, 1, self.patchw))
-            self.ex.patch2.setScale((self.patchl, 1, self.patchw))
-            print "patch scale pos is", self.patchx, self.patchy, self.patchl, self.patchw
-
-        if (self.keyMap["b-up"] != 0):
-            parameters["maxWbas"] += parameters["DCoffsetIncrement"]
-            print "wbas scalers is ", parameters["maxWbas"]
-            self.patchw += self.patchIncrement
-            self.ex.patch1.setScale((self.patchl, 1, self.patchw))
-            self.ex.patch2.setScale((self.patchl, 1, self.patchw))
-            print "patch scale pos is", self.patchx, self.patchy, self.patchl, self.patchw
-
-        if (self.keyMap["b-down"] != 0):
-            parameters["maxWbas"] -= parameters["DCoffsetIncrement"]
-            print "wbas scalers is ", parameters["maxWbas"]
-            self.patchw -= self.patchIncrement
-            self.ex.patch1.setScale((self.patchl, 1, self.patchw))
-            self.ex.patch2.setScale((self.patchl, 1, self.patchw))
-            print "patch scale pos is", self.patchx, self.patchy, self.patchl, self.patchw
-
-        if (self.keyMap["c-up"] != 0):
-            parameters["minFlightSpeed"] += parameters["DCoffsetIncrement"]
-            print "speed scalers is ", parameters["minFlightSpeed"]
-            self.patchx += self.patchIncrement
-            self.ex.patch1.setPos((self.patchx, 1, self.patchy))
-            self.ex.patch2.setPos((-self.patchx, 1, self.patchy))
-            print "patch scale pos is", self.patchx, self.patchy, self.patchl, self.patchw
-
-        if (self.keyMap["c-down"] != 0):
-            parameters["minFlightSpeed"] -= parameters["DCoffsetIncrement"]
-            print "speed scalers is ", parameters["minFlightSpeed"]
-            self.patchx -= self.patchIncrement
-            self.ex.patch1.setPos((self.patchx, 1, self.patchy))
-            self.ex.patch2.setPos((-self.patchx, 1, self.patchy))
-            print "patch scale pos is", self.patchx, self.patchy, self.patchl, self.patchw
-
-        if (self.keyMap["d-up"] != 0):
-            parameters["maxFlightSpeed"] += parameters["DCoffsetIncrement"]
-            print "speed scalers is ", parameters["maxFlightSpeed"]
-            self.patchy += self.patchIncrement
-            self.ex.patch1.setPos((self.patchx, 1, self.patchy))
-            self.ex.patch2.setPos((-self.patchx, 1, self.patchy))
-            print "patch scale pos is", self.patchx, self.patchy, self.patchl, self.patchw
-
-        if (self.keyMap["d-down"] != 0):
-            parameters["maxFlightSpeed"] -= parameters["DCoffsetIncrement"]
-            print "speed scalers is ", parameters["maxFlightSpeed"]
-            self.patchy -= self.patchIncrement
-            self.ex.patch1.setPos((self.patchx, 1, self.patchy))
-            self.ex.patch2.setPos((-self.patchx, 1, self.patchy))
-            print "patch scale pos is", self.patchx, self.patchy, self.patchl, self.patchw
-
-        if (self.keyMap["startEx"] != 0):
-            self.ex.runNum = -1  # np.NaN
-            self.ex.trial = -1  # np.NaN
-            self.speed = 0  # todo.why is it here
+        if self.keyMap["startEx"] != 0:
+            self.ex.runNum = 1
+            self.ex.trial = 1
+            self.speed = 0.0
             self.startBag()
-            time.sleep(3)
             self.setFullSpeed()
             self.ex.startExperiment()
+            self.keyMap["startEx"] = 0
 
-            self.keyMap['startEx'] = 0
-
-        if (self.keyMap["badFly"] != 0):
+        if self.keyMap["badFly"] != 0:
             self.ex.badFly()
-            self.keyMap['badFly'] = 0
-
-        if (self.keyMap["goodFly"] != 0):
+            self.keyMap["badFly"] = 0
+        if self.keyMap["goodFly"] != 0:
             self.ex.goodFly()
-            self.keyMap['goodFly'] = 0
-        if (self.keyMap["prevStim"] != 0):
+            self.keyMap["goodFly"] = 0
+        if self.keyMap["prevStim"] != 0:
             self.ex.prevStim()
-            self.keyMap['prevStim'] = 0
-        if (self.keyMap["nextStim"] != 0):
+            self.keyMap["prevStim"] = 0
+        if self.keyMap["nextStim"] != 0:
             self.ex.nextStim()
-            self.keyMap['nextStim'] = 0
-        if (self.keyMap["currStim"] != 0):
+            self.keyMap["nextStim"] = 0
+        if self.keyMap["currStim"] != 0:
             self.ex.currStim()
-            self.keyMap['currStim'] = 0
+            self.keyMap["currStim"] = 0
 
-        if (self.keyMap["fullSpeed"] != 0):
+        if self.keyMap["fullSpeed"] != 0:
             self.setFullSpeed()
             self.keyMap["fullSpeed"] = 0
 
-        if (self.keyMap["resetArduino"] != 0):
+        if self.keyMap["resetArduino"] != 0:
             self.ex.badFly()
-            # self.servo1.move(state=0,casePort=50)
-            # self.servo1.move(1)
-            # self.servo1.serPort.reset_input_buffer()
-            # self.servo1.serPort.reset_output_buffer()
             try:
                 self.servo1.serPort.close()
-            except AttributeError:
-                print "sevo was Not connected earlier"
+            except Exception:
                 pass
+            from classes.valveHandler import ValveHandler
 
-            time.sleep(3)
-            self.servo1 = ValveHandler(casePort=1, baud=self.baud, serPort=parameters['serPort'])
+            self.servo1 = ValveHandler(
+                casePort=1,
+                baud=self.baud,
+                serPort=p.get("serPort"),
+                hardware_mode=str(p.get("hardwareMode", "auto")),
+            )
             self.windTunnel = WindTunnel(self.servo1, self.player)
-
             self.keyMap["resetArduino"] = 0
-            print "trying to reset arduino"
             self.ex.goodFly()
 
-    def setFullSpeed(self):
-        self.speed = parameters["maxSpeed"]
-        print "Full Speed"
+    def setFullSpeed(self) -> None:
+        self.speed = float(self.parameters["maxSpeed"])
 
-    def imposeStimulusListGen(self, ):
-        """
-        If stepMode is true, the stimulus will have than many steps
-         Else it calculates, the number of steps needed to reach Start to stop in step ratio of factorDur
+    def imposeStimulusListGen(self) -> np.ndarray:
+        p = self.parameters
+        fps = float(p.get("fps", 165))
 
-        If areaMode is true, the stimulus will all have area equal to area given
-         Else it calculates area from startHeading rate and startDuration
-
-        If durListGen is true, it generates the list of durations, else the entered list of durations is used
-            In gp Mode, the list forms a gp with common ratio of factorDur
-            In ap Mode, the list forms a ap with common difference of stepDur
-
-        If headingListGen is true, it generates the list of heading rates, else the entered list is used
-            It generates it by dividing durlist form area, this is because, area, which is total rotation imposed every stimulus is kept constant (ex, 720degrees)
-
-
-
-        Returns:
-
-        """
-        # print "startDur is", parameters["nSteps"]
-
-        if not parameters["stepMode"]:
-            # todo.fix this calculates steps for gp mode. Missing ap mode
-            parameters["nSteps"] = np.log10(parameters["stopDur"] / parameters["startDur"]) / \
-                                   np.log10(parameters["factorDur"])
+        if not p.get("stepMode", True):
+            p["nSteps"] = np.log10(float(p["stopDur"]) / float(p["startDur"])) / np.log10(
+                float(p["factorDur"])
+            )
         else:
-            parameters["nSteps"] -= 1  # because power estimation will increment it because factor^0 is also included
+            p["nSteps"] = int(p["nSteps"]) - 1
 
-        if not parameters["areaMode"]:
-            parameters["area"] = parameters["startHeading"] * parameters["startDur"]
+        if not p.get("areaMode", True):
+            p["area"] = float(p["startHeading"]) * float(p["startDur"])
 
-        if parameters["durListGen"]:
-            if parameters["gpMode"]:
-                # print "GP mode is True"
-                parameters["durList"] = np.array([parameters["startDur"] *
-                                                  parameters["factorDur"] ** x
-                                                  for x in range(int(parameters["nSteps"] + 1))])
+        if p.get("durListGen", False):
+            if p.get("gpMode", True):
+                p["durList"] = np.array(
+                    [float(p["startDur"]) * (float(p["factorDur"]) ** x) for x in range(int(p["nSteps"]) + 1)]
+                )
             else:
-                parameters["durList"] = np.array(range(parameters["startDur"],
-                                                       parameters["stopDur"], parameters["stepDur"]))
-                # print "GP mode is False"
-        if parameters["headingListGen"]:
-            parameters["headingRate"] = parameters["area"] / parameters["durList"]
-            print "Imposed turn in degrees/frame is,", parameters["durList"] * parameters["headingRate"]
+                p["durList"] = np.array(
+                    range(int(p["startDur"]), int(p["stopDur"]), int(p["stepDur"]))
+                )
 
-        print "\nDurlist is", parameters["durList"]
-        print "Heading is", parameters["headingRate"]
+        dur_list = np.asarray(p["durList"], dtype=float)
+        if p.get("headingListGen", False):
+            p["headingRate"] = float(p["area"]) / dur_list
+        heading_rate = np.asarray(p["headingRate"], dtype=float)
 
-        i = 0
-        parameters["timeSeries"] = (np.zeros(int(parameters["interTrial"] * parameters["fps"])))
+        ts = np.zeros(int(float(p["interTrial"]) * fps), dtype=float)
+        intra = np.zeros(int(float(p["intraTrial"]) * fps), dtype=float)
 
-        for dur in parameters["durList"]:
-            try:
-                assert len(parameters["durList"]) == len(
-                    parameters["headingRate"])  # they should be equal unless there is a bug or typo
+        for idx, dur in enumerate(dur_list):
+            rate = float(heading_rate[idx % len(heading_rate)])
+            ts = np.concatenate([ts, rate * np.ones(int(dur * fps)), intra])
+            if p.get("signFlip", True):
+                ts = np.concatenate([ts, -rate * np.ones(int(dur * fps)), intra])
 
-            except AssertionError:
-                print "gain and dur of smae lengty"
+        ts = np.concatenate([ts, np.zeros(int(float(p["interTrial"]) * fps))])
+        if p.get("orderFlip", True):
+            ts = np.concatenate([ts, np.flipud(ts)])
+        ts = np.tile(ts, max(1, int(p.get("nReps", 1))))
+        p["timeSeries"] = ts
+        return ts
 
-            parameters["timeSeries"] = np.append(parameters["timeSeries"],
-                                                 parameters["headingRate"][i] * np.ones(int(dur * parameters["fps"])))
-            parameters["timeSeries"] = np.append(parameters["timeSeries"],
-                                                 np.zeros(int(parameters["intraTrial"] * parameters["fps"])))
-
-            if parameters["signFlip"]:
-                parameters["timeSeries"] = np.append(parameters["timeSeries"],
-                                                     -parameters["headingRate"][i] * np.ones(
-                                                         int(dur * parameters["fps"])))
-                parameters["timeSeries"] = np.append(parameters["timeSeries"],
-                                                     np.zeros(int(parameters["intraTrial"] * parameters["fps"])))
-
-            i += 1
-
-        parameters["timeSeries"] = np.append(parameters["timeSeries"],
-                                             np.zeros(int(parameters["interTrial"] * parameters["fps"])))
-
-        if parameters["orderFlip"]:
-            parameters["timeSeries"] = np.append(parameters["timeSeries"], np.flipud(parameters["timeSeries"]))
-        parameters["timeSeries"] = np.tile(parameters["timeSeries"], parameters["nReps"])
-
-        # plt.plot(parameters["timeSeries"])
-        # plt.show()
-
-
-        return parameters["timeSeries"]
-
-    def cumSummer(self, addend, reference, currSum):
-        if reference == 0:
-            currSum = 0
-        else:
-            currSum += addend
-        return currSum
-        # plt.plot(sums)
-
-    def tooLongBoutReset(self):
+    def tooLongBoutReset(self) -> None:
         if self.maxBoutDur == 0:
             return
-        elif self.boutFrame > self.maxBoutDur * parameters["fps"]:
+        if self.boutFrame > self.maxBoutDur * float(self.parameters["fps"]):
             self.ex.resetPosition()
-            print "bout longer than max duration", self.maxBoutDur, " s"
         else:
             self.boutFrame += 1
 
-    def reachedDestination(self):
-        '''
-        OUTDATED
-        '''
-        #     # oddeven = np.append(self.odd, self.even, axis=0)
-        #     for i in (self.ex.objectPosition):
-        #         if self.isInsideTarget(i):
-        #             return True
-        #             break
-        print "reachedDestination outdated"
-
-    def quadPositionGenerator(self, posL, posR):
-        '''
-        OUTDATED
-        '''
-
-        # offset = (int(parameters["worldSize"]) - 1) / 2
-        #
-        # quad3PosL = posL
-        # quad3PosR = posR
-        #
-        # quad4PosL = (posL[0] + offset, posL[1])
-        # quad4PosR = (posR[0] + offset, posR[1])
-        #
-        # quad2PosL = (posL[0], posL[1] + offset)
-        # quad2PosR = (posR[0], posR[1] + offset)
-        #
-        # quad1PosL = (posL[0] + offset, posL[1] + offset)
-        # quad1PosR = (posR[0] + offset, posR[1] + offset)
-        #
-        # odd = np.array([quad1PosR, quad2PosL, quad3PosL, quad3PosR])
-        # even = np.array([quad1PosL, quad2PosR, quad4PosL, quad4PosR])
-        # quad = np.array(
-        #     [[quad1PosL, quad1PosR], [quad2PosL, quad2PosR], [quad3PosL, quad3PosR], [quad4PosL, quad4PosR]])
-        # # print offset
-        # # print "even is ", odd
-        # # print "even is ", even
-        # return odd, even, quad
-        print "quadPositionGenerator outdated"
-
-    def isInsideTarget(self, target):
-        '''
-        OUTDATED
-        '''
-        #     tl, br = self.boundingBoxCoordinates(target, parameters["bboxDist"])
-        #     x, y, z = self.player.getPos()
-        #     if x > tl[0] and x < br[0] and y < tl[1] and y > br[1]:
-        #         return True
-        #     else:
-        #         return False
-        print "isInsideTarget outdated"
-
-    def boundingBoxCoordinates(self, target, distance):
-        """
-        OUTDATED
-        Args:
-
-            obj:the position of object whose bound box has to be found
-            distance: the half width of the box | pseudo radius
-
-        Returns:
-            tl: top left coordinate.
-            br: bottom right coordinate
-        """
-        #
-        #     tl = (target[0] - distance, target[1] + distance)
-        #     br = (target[0] + distance, target[1] - distance)
-        #
-        #
-        #     return tl, br
-        print "boundingBoxCoordinates outdated"
-
-    def resetPosition(self, quad):
-        """
-        oUTDATED
-        """
-
-        # if len(parameters["loadingString"]) == 2:
-        #     if quad == "rand":
-        #         self.randIndex()
-        #         newPos = parameters["initPosList"][self.quadrantIndex]
-        #         print "random quadrant is ", self.quadrantIndex + 1, "\n"
-        #
-        #         # index = random.randrange(len(parameters["initPosList"]))
-        #         # newPos = parameters["initPosList"][index]
-        #         # print "random quadrant is ", index + 1, "\n"
-        #
-        #     else:
-        #         newPos = parameters["initPosList"][quad - 1]
-        #         self.quadrantIndex = quad - 1
-        #         print "Your quadrant is", (self.quadrantIndex), "\n"
-        # else:
-        #     newPos = parameters["playerInitPos"]
-        #     print "trial: " + str(self.trial)
-        #
-        #     try:
-        #         if self.firstRun == True:
-        #             self.fac = self.indexArray[self.trial]
-        #             print "first trial"
-        #         else:
-        #             self.fac = self.indexArray[self.trial -1]
-        #             print "other trial"
-        #     except IndexError:
-        #         self.trial = 1
-        #         self.indexArray = self.randIndexArray()
-        #         self.firstRun=False
-        #         print "new run"
-        #         print "indexArray: " + str(self.indexArray)
-        #         self.fac = self.indexArray[self.trial - 1]
-        #
-        #     self.obj.moveObj(self.obj1, fac=self.fac)
-
-        # index = random.randrange(len(parameters["initPosList"]))
-        # newPos = parameters["initPosList"][index]
-        # print "random quadrant is ", index + 1, "\n"
-
-        # else:
-        #     newPos = parameters["initPosList"][quad - 1]
-        #     self.quadrantIndex = quad - 1
-        #     print "Your quadrant is", (self.quadrantIndex), "\n"
-        #
-        # self.player.setPos(newPos)
-        # self.player.setH(parameters["playerInitH"])
-        #
-        # self.decayTime = 240
-        # self.speedMemory = self.speed
-        # self.closedMemory = self.keyMap["closed"]
-        # print "newPos is", newPos, "\n"
-        #
-        # print "quadrant duration was ", str((datetime.now() - self.lastResetTime).total_seconds())
-        # print "\n \n \n"
-        #
-        # self.lastResetTime = datetime.now()
-        # self.boutFrame = 0
-        # self.reset = True  # set reset to true. Will be set to false after frame updtae
-        # self.trial += 1
-        # #
-        # # #rest tunnel to zwero phase so that on quad change, the onset of packet is at predicatbale
-        # # # and at the beginning after an offset of  50frames 300ms so that a keypress doesn't end up with a sustained odour
-        # # # and insteadof history dependence and so may switch any time
-        # self.odour1.phase=0
-        # self.odour2.phase=0
-        # #doens't matter anymore , using only keyup events
-        # return newPos
-
-        print "resetPos outdated"
-
-    def randChoice(self):
+    def randChoice(self) -> None:
         self.quadrantIndex = random.choice(list(self.quadSet))
         self.quadSet.remove(self.quadrantIndex)
 
-        # print "quadrant ndex is", self.quadrantIndex
-        # print "set is", self.quadSet
-
-    def randIndex(self):
-        if len(self.quadSet) > 0:
-            self.randChoice()
-
-        else:
+    def randIndex(self) -> None:
+        if not self.quadSet:
             self.quadSet = self.quadSetCopy.copy()
-            self.randChoice()
+        self.randChoice()
 
-    def updateCamera(self):
+    def updateCamera(self) -> None:
+        cam_hpr = tuple(self.parameters["camHpr"])
+        if (
+            self.display_mode in ("panoramic", "rig")
+            and self.cameraLeft is not None
+            and self.cameraCenter is not None
+            and self.cameraRight is not None
+        ):
+            hfov = float(self.parameters["camFOV"][0])
+            self.cameraLeft.setPos(self.player, 0, 0, 0)
+            self.cameraLeft.setHpr(self.player, (hfov, cam_hpr[1], cam_hpr[2]))
 
-        # if parameters['humanDisplay']:
-        #     self.camera.setPos(self.player, 0, 0, 0)
-        #     self.camera.setHpr(self.player, tuple(parameters["camHpr"]))  # (0,-2,0))# self.world, self.player.getH())
-        # else:
-        #     self.cameraLeft.setPos(self.player, 0, 0, 0)
-        #     self.cameraLeft.setH(self.player, 120)  # self.player.getH())#+120)
-        #     #
-        #     self.cameraCenter.setPos(self.player, 0, 0, 0)
-        #     self.cameraCenter.setHpr(self.player,
-        #                              tuple(parameters["camHpr"]))  # (0,-2,0))# self.world, self.player.getH())
+            self.cameraCenter.setPos(self.player, 0, 0, 0)
+            self.cameraCenter.setHpr(self.player, (0.0, cam_hpr[1], cam_hpr[2]))
 
-        # rotate by hFov cw and ccw
-        self.cameraLeft.setPos(self.player, 0, 0, 0)
-        self.cameraLeft.setHpr(self.player, (
-        parameters['camFOV'][0], parameters["camHpr"][1], parameters["camHpr"][2]))  # self.player.getH())#+120)
-        #
-        self.cameraCenter.setPos(self.player, 0, 0, 0)
-        self.cameraCenter.setHpr(self.player, (0, parameters["camHpr"][1], parameters["camHpr"][
-            2]))  # tuple(parameters["camHpr"]))  # (0,-2,0))# self.world, self.player.getH())
+            self.cameraRight.setPos(self.player, 0, 0, 0)
+            self.cameraRight.setHpr(self.player, (-hfov, cam_hpr[1], cam_hpr[2]))
+        elif self.camera is not None:
+            # Single-screen display mode: fixed legacy AttributeError on cameraLeft
+            self.camera.setPos(self.player, 0, 0, 0)
+            self.camera.setHpr(self.player, cam_hpr)
 
-        self.cameraRight.setPos(self.player, 0, 0, 0)
-        self.cameraRight.setHpr(self.player, (-parameters['camFOV'][0], parameters["camHpr"][1],
-                                              parameters["camHpr"][2]))  # self.world, self.player.getH())#-120)
-
-        # self.skysphere.setTexHpr(TextureStage.getDefault(),(0,0,0))
-        #
-        #
-        # self.ex.sky.skysphere.setHpr((parameters['DCoffset']*100,0,0))
-        # self.ex.sky.skysphere.setPos((513,513,0))
-        #
-        #
-        # self.ex.sky.skysphere.setTexHpr(TextureStage.getDefault(),
-        #                                 (parameters['minFlightSpeed']*1000,parameters['minFlightSpeed']*1000,0))
-        #
-        # print 'hpr',self.ex.sky.skysphere.getTexHpr(TextureStage.getDefault())
-
-        #use this to use alpha key pad to adjust coordinate of tex
-        # self.ex.sky.skysphere.setPos((parameters['minWbas'] * 1000, parameters['maxWbas'] * 1000, 0))
-        # self.ex.sky.skysphere.setTexPos(TextureStage.getDefault(),
-        #                                 (parameters['minFlightSpeed'] * 1000, parameters['maxFlightSpeed'] * 1000, 0))
-        #
-        # print 'pos',self.ex.sky.skysphere.getPos()
-        # print 'hpr',self.ex.sky.skysphere.getTexPos(TextureStage.getDefault())
-
-
-
-
-    # recording functions
-    def bagControl(self):
-        # todo: put this in key-handler
-        if (self.keyMap["startBag"] == 1):
+    def bagControl(self) -> None:
+        if self.keyMap["startBag"] == 1:
             self.startBag()
-            self.keyMap['startBag'] = 0
-
-        elif (self.keyMap["stopBag"] != 0):
+            self.keyMap["startBag"] = 0
+        elif self.keyMap["stopBag"] != 0:
             self.stopBag()
-            self.keyMap['stopBag'] = 0
+            self.keyMap["stopBag"] = 0
 
-    def startBag(self):
-
-        self.trajBagger = BagControl(self, 'traj', parameters['bagTrajTopics'], parameters=parameters)
-        self.fullBagger = BagControl(self, 'full', parameters['bagFullTopics'], parameters=parameters)
-
-        # self.trial = conflict with experiment class, min trial is 1
-        self.frame = 0  # todo: ?
-
+    def startBag(self) -> None:
+        use_ros = self.tracker.mode == "ros_kinefly"
+        self.trajBagger = BagControl(
+            self,
+            "traj",
+            str(self.parameters.get("bagTrajTopics", "")),
+            parameters=self.parameters,
+            use_rosbag=use_ros,
+        )
+        self.frame = 0
         self.bagRecordingState = True
 
-    def stopBag(self):
-        try:
+    def stopBag(self) -> None:
+        if hasattr(self, "trajBagger") and self.trajBagger is not None:
             self.trajBagger.stopbag()
-            self.fullBagger.stopbag()
-        except AttributeError:
-            print "No bag running"
-
         self.bagRecordingState = False
 
-        # screen capture
+    def record(self, dur: float, fps: int, pth: str = "frames/movie") -> None:
+        self.movie(namePrefix=pth, duration=dur, fps=fps, format="jpg", sd=7)
 
-    def record(self, dur, fps, pth='frames/movie'):
-
-        self.movie(namePrefix=pth, duration=dur, fps=fps, format='jpg', sd=7)
-
-    def fpsLimit(self, fps):
-        globalClock = ClockObject.getGlobalClock()
-        globalClock.setMode(ClockObject.MLimited)
-        globalClock.setFrameRate(fps)
-
-        # to be implemented functions fully unstable
-        #
-        # # evals
-        # def dict2Var(self, dict):
-        #     """converts a dict to a variable using exec for assignment
-        #         use it with caution"""
-        #     for key, val in dict.items():
-        #         exec (key + '=val')
-        #
-        # def list2Exec(self, list):
-        #     """
-        #     Converts the list items to eval statement
-        #     """
-        #     for key in list:
-        #         exec (key)
-
-        # # labels
-        # def makeStatusLabel(self, i):
-        #     return OnscreenText(style=2, fg=(0, 0, 0, 0.12), bg=(0.4, 0.4, 0.4, 0.18),
-        #                         scale=0.04, pos=(0.5, 0.5 - (.04 * i)), mayChange=1)
-        #
-        # def makeLabels(self):
-        #     self.positionLabel = self.makeStatusLabel(0)
-        #     self.orientationLabel = self.makeStatusLabel(1)
-        #     self.speedLabel = self.makeStatusLabel(2)
-        #     self.gainLabel = self.makeStatusLabel(3)
-        #     self.servoLabel = self.makeStatusLabel(4)
-        #     self.closedLabel = self.makeStatusLabel(5)
-        #     self.bagRecordingLabel = self.makeStatusLabel(6)
-        #
-        # def updateLabel(self):
-        #     self.positionLabel.setText(self.vec32String(self.player.getPos(), "x", "y", "z"))
-        #     self.orientationLabel.setText(self.vec32String(self.player.getHpr(), "H", "P", "R"))
-        #     self.speedLabel.setText("Speed: " + str(self.speed))
-        #     self.gainLabel.setText("Gain: " + str(self.gain))
-        #
-        #     self.servoLabel.setText("Servo Angle: " + str(self.servoAngle))
-        #     self.closedLabel.setText("Closed Loop: " + str(bool(self.keyMap["closed"])))
-        #     self.bagRecordingLabel.setText("Recording Bag: " + str(bool(self.bagRecordingState)))
-        #
-        # # content handlers
-        # def vec32String(self, vector, a, b, c):
-        #     """returns a rounded string of vec 3 interspersed with a,b,c as headings"""
-        #     return a + ":" + str(round(vector[0])) + " " + b + ":" + str(round(vector[1])) + " " + c + ":" + str(
-        #         round(vector[2]))
-        #
-        # def clamp(self, n, minn, maxn):
-        #     """
-        #     clamps values to lie between min and max
-        #     Args:
-        #         n: value to be clamped
-        #         minn: min value of clamp
-        #         maxn: max value of clamp
-        #
-        #     Returns:
-        #         Clamped value of n
-        #     """
-        #     if n < minn:
-        #         return minn
-        #     elif n > maxn:
-        #         return maxn
-        #     else:
-        #         return n
-        #
+    def fpsLimit(self, fps: float) -> None:
+        global_clock = ClockObject.getGlobalClock()
+        global_clock.setMode(ClockObject.MLimited)
+        global_clock.setFrameRate(float(fps))

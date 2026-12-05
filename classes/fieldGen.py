@@ -1,230 +1,200 @@
-from __future__ import division
-from helping.libsOnly import *
-from helping.importHelper import *
+"""2D spatial windscape, odor plume strip, and pulsed odor-packet field generators."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any, Sequence
 
 import numpy as np
+from PIL import Image
 
-class FieldGen():
-    # generate odour, plumes and wind
+from helping.config import REPO_ROOT, load_parameters, normalize_asset_path
 
-    def toPlot(self, obj, plot):
+
+def _load_field_image(path: str | Path, target_shape: tuple[int, int] | None = None) -> np.ndarray:
+    norm = normalize_asset_path(str(path), REPO_ROOT)
+    full = Path(norm) if Path(norm).is_absolute() else (REPO_ROOT / norm)
+    if not full.is_file():
+        if target_shape is not None:
+            return np.zeros(target_shape, dtype=float)
+        return np.zeros((256, 256), dtype=float)
+
+    with Image.open(full) as img:
+        if target_shape is not None and (img.size[1], img.size[0]) != target_shape:
+            # PIL resize takes (width, height) = (cols, rows)
+            img = img.resize((target_shape[1], target_shape[0]), Image.Resampling.NEAREST)
+        arr = np.asarray(img)
+    if arr.ndim == 3:
+        arr = arr[:, :, 0]
+    return arr.astype(float)
+
+
+class FieldGen:
+    """Generates 4-quadrant wind fields, plume strips, and turbulent odor packet matrices."""
+
+    def toPlot(self, obj: np.ndarray, plot: bool = False) -> None:
         if plot:
-            plt.imshow(obj, interpolation='none', cmap='Greys_r')
+            import matplotlib.pyplot as plt
+
+            plt.imshow(obj, interpolation="none", cmap="Greys_r")
             plt.show(block=True)
 
-    def windField(self,width=1025,height=1025,wq=[-1,0,180,270],wqo=[180,180,180,180],plot=False,fillMidLine=-99):
-        '''
+    def windField(
+        self,
+        width: int = 1025,
+        height: int = 1025,
+        wq: Sequence[float] = (-1, 0, 180, 270),
+        wqo: Sequence[float] = (180, 180, 180, 180),
+        plot: bool = False,
+        fillMidLine: int = -99,
+    ) -> np.ndarray:
+        width = int(width)
+        height = int(height)
+        wind_field = np.zeros((width, height), dtype=float)
+        offset_w = int((width - 1) // 2)
+        offset_h = int((height - 1) // 2)
 
-        :param width: width of the wind field
-        :param height: height of the wind field
-        :param wq: wind quad. A list of 4 items setting the angle of that quadrant
-        :param wqo: wind quad open loop wind, same as wq
-        :param plot: whether to plot the image
-        :return:
-            windField: a matrix filled with 4 quads of particular windDirection
-        '''
-        wind_field = np.zeros([width, height])
+        wind_field[0:offset_w, 0:offset_h] = wq[2]
+        wind_field[offset_w:width, 0:offset_h] = wq[3]
+        wind_field[0:offset_w, offset_h:height] = wq[1]
+        wind_field[offset_w:width, offset_h:height] = wq[0]
 
-        offset = int(((width - 1) / 2))
-
-        count=0
-        # print "wqo uis",wqo
-        for w in wq:
-
-            if w==-1:
-                # wq[count]=wqo[count]
-                pass
-                # print "wq is ", wq
-
-            count+=1
-
-
-
-
-        wind_field[0:offset, 0:offset] = wq[2]
-        wind_field[offset :width, 0:offset] = wq[3]
-        wind_field[0:offset, offset :width] = wq[1]
-        wind_field[offset :width, offset :width] = wq[0]
-        #
-        # wind_field[0:offset, 0:offset] = wq[2]
-        # wind_field[offset + 1:width, 0:offset] = wq[3]
-        # wind_field[0:offset, offset + 1:width] = wq[1]
-        # wind_field[offset + 1:width, offset + 1:width] = wq[0]
-
-
-        #to fill the midline regions of the matrix which is not accessed by offsets
-        # wind_field[offset:offset+1,offset:offset+1]=wq[0]
-        self.toPlot(wind_field,plot=plot)
+        self.toPlot(wind_field, plot=plot)
         return wind_field
 
+    def plumeStrip(
+        self,
+        fieldWidth: int = 128,
+        fieldHeight: int = 128,
+        stripWidth: int = 20,
+        stripHeight: int = 100,
+        initX: int = 54,
+        initY: int = 9,
+        plot: bool = False,
+    ) -> np.ndarray:
+        fw = int(fieldWidth)
+        fh = int(fieldHeight)
+        sw = int(stripWidth)
+        sh = int(stripHeight)
+        ix = max(0, int(initX))
+        iy = max(0, int(initY))
 
-    def plumeStrip(self, fieldWidth=128, fieldHeight=128,
-                   stripWidth=20, stripHeight=100, initX=54, initY=9,
-                   plot=False):
+        strip_field = np.zeros((fw, fh), dtype=float)
+        strip_field[ix : min(fw, ix + sw), iy : min(fh, iy + sh)] = 1.0
+        self.toPlot(strip_field, plot=plot)
+        return strip_field
 
-        """
-        Args:
-            fieldWidth: width of array
-            fieldHeight: height of array
-            stripWidth:  width of the plume strip
-            stripHeight: height of the plume strip
-            initX:      starting X point of strip in numpy array
-            initY:      starting Y point of strip in numpy array
+    def odourPacket(
+        self,
+        width: int = 10,
+        height: int = 10,
+        velocity: float = 3.0,
+        packetFrequency: float = 10.0,
+        packetDuration: float = 0.02,
+        scale: int = 10,
+        plot: bool = False,
+    ) -> np.ndarray:
+        target_w = max(1, int(round(scale * width)))
+        target_h = max(1, int(round(scale * height)))
+        if packetFrequency <= 0 or velocity <= 0:
+            return np.zeros((target_w, target_h), dtype=bool)
 
-        Returns:
-            stripField :    An array with 1 where the plume exists, which is a
-                            rectangular strip and 0 else where
-        """
-        fieldWidth = int(fieldWidth)
-        fieldHeight = int(fieldHeight)
-        stripWidth = int(stripWidth)
-        stripHeight = int(stripHeight)
-        initX = int(initX)
-        initY = int(initY)
+        packet_on = max(1, int(round(scale * velocity * packetDuration)))
+        packet_total = max(packet_on, int(round(scale * velocity * (1.0 / packetFrequency))))
 
-        strip_field = np.zeros([fieldWidth, fieldHeight])
-        strip_field[initX:initX + stripWidth, initY:initY + stripHeight] = 1
+        offset_x = max(0, (packet_total - packet_on) // 2)
+        offset_y = max(0, (packet_total - packet_on) // 2)
 
-        # print "stripfield is",stripField
-        self.toPlot(strip_field, plot)
-        return  strip_field
+        subunit = np.zeros((packet_total, packet_total), dtype=bool)
+        subunit[offset_x : offset_x + packet_on, offset_y : offset_y + packet_on] = True
 
+        reps_x = max(1, target_w // packet_total)
+        reps_y = max(1, target_h // packet_total)
+        packet_field = np.tile(subunit, (reps_x, reps_y))
 
-    def odourPacket(self, width=10, height=10, velocity=3,
-                    packetFrequency=10, packetDuration=0.02, scale=10,
-                    plot=False):
-        '''
+        # Crop if larger than target, then zero-pad remainder using NumPy 2.x np.pad
+        packet_field = packet_field[:target_w, :target_h]
+        pad_rows = max(0, target_w - packet_field.shape[0])
+        pad_cols = max(0, target_h - packet_field.shape[1])
+        if pad_rows > 0 or pad_cols > 0:
+            packet_field = np.pad(
+                packet_field, ((0, pad_rows), (0, pad_cols)), mode="constant", constant_values=False
+            )
 
-        :param width: image width in pixels
-        :param height: image height in pixels
-        :param velocity: traversing velocity in pixels/second
-        :param packetFrequency: odour packets frequency in Hertz
-        :param packetDuration: duration of a single packet in seconds
-        :param scale: scale factor to do sub pixel localization
-
-        :return packetField: An array of size (w*scale, h*scale) with packets such that,
-        when traversing through the matrix at velocity(px/s), one would encounter the packets at a frequency
-        packetFrequency(Hz) and each packet would last for packetDuration(s)
-
-        '''
-
-        # on length in pixels
-        packetOnPixels = scale * velocity * packetDuration
-
-        # total length in pixels
-        packetTotalPixels = scale * velocity * (1.0 / packetFrequency)
-
-        # off length in pixels
-        # packetOffPixels = (packetTotalPixels - packetOnPixels)
-
-        # offset X and Y to center, not critical but prettier and the least edge effect
-        offsetX = (packetTotalPixels - packetOnPixels) / 2  # offset X to center
-        offsetY = (packetTotalPixels - packetOnPixels) / 2  # offset Y to center
-
-
-        # basic tileable subunit of odourfield
-        packetFieldSubunit = np.zeros([int(packetTotalPixels), int(packetTotalPixels)],dtype=bool)  # != 0
-        packetFieldSubunit[offsetX:offsetX + packetOnPixels,
-        offsetY:offsetY + packetOnPixels] = 1  # replace odour on region to True
-
-        # tile the subunit such that it is of size (w,h)*scale
-        packet_field = np.tile(packetFieldSubunit, (int(scale * width / packetTotalPixels), int(
-            scale * height / packetTotalPixels)))
-
-        wd=scale*width-packet_field.shape[0]
-        hd=scale*height-packet_field.shape[1]
-        packet_field=np.lib.pad(packet_field,((0,hd),(0,wd)),'constant',constant_values=(0,0))
-        # print packetField#don't do for large images
-        # plt.imshow(packetField,interpolation='none',cmap='Greys_r') #don't interpolate and show the pixels as is with reverse grey cmap
-        # plt.show()
-        self.toPlot(packet_field, plot)
-
+        self.toPlot(packet_field, plot=plot)
         return packet_field
 
-    def odourQuadField(self, w=257, h=257, oq=['s', 1, 'p', 0], plot=False,parameters=None):
-        '''
-        GIves an array filley with 4 arrays as quadrants with packets or strips or custom images to be used as odourfield
+    def odourQuadField(
+        self,
+        w: int = 257,
+        h: int = 257,
+        oq: Sequence[Any] = ("s", 1, "p", 0),
+        plot: bool = False,
+        parameters: dict[str, Any] | None = None,
+    ) -> np.ndarray:
+        w = int(w)
+        h = int(h)
+        odour_field = np.zeros((w + 2, h + 2), dtype=float)
+        offset_w = int((w - 1) // 2)
+        offset_h = int((h - 1) // 2)
+        params = parameters or {}
 
-        :param w: array width
-        :param h: array height
-        :param oq: a list with 4 items,
-        's' is strip,
-        'p' is packet,
-        'c' is integers of odour images path in models/odour/(1,2,3,4).png,
-         a float, will be used as packet frequency at that region
-         an array of size (w-1)/2
-        :param plot: bool, will plot the final image
-        :return: final odorrquad image as an np array
-
-        '''
-
-        odour_field = np.zeros([w+2, h+2])
-        offsetW = int((w - 1) / 2)
-        offsetH = int((h - 1) / 2)
-
-        quad = 0
-
-        for i in oq:
-
-            if i == 'c':#custom image in models/odour/1,2,3,4.png
-                oq[quad] = (np.rot90(imread(parameters['odour'+str(quad+1)]),3))/10
-                # oq[quad] = (np.rot90(imread("models/odour/" + str(quad + 1) + ".png"),3))/10 #!= 0 #todo.fix why not = to zero, to bool?
-
-                # py 0 index but non zero quadrants and the image is rotated to fix plt and array axes
-            elif i == 's': #strip of solid one
-                width = 15
-
-                strip = self.plumeStrip(offsetW, offsetH, width, offsetH, (offsetW / 2 - (width / 2)), 0)
-                oq[quad] = strip
-
-            elif i=='p': #packet field of
-                packet=self.odourPacket(width=127,height=127,velocity=1,packetFrequency=0.5,packetDuration=1,scale=1)
-                oq[quad] = packet
+        # Copy list so caller's parameters['odourQuad'] is never mutated into huge ndarrays!
+        quad_items: list[Any] = list(oq)
+        for quad_idx, item in enumerate(quad_items):
+            if item == "c":
+                img_path = params.get(f"odour{quad_idx + 1}", f"models/odour/{quad_idx + 1}.png")
+                img_arr = _load_field_image(img_path, target_shape=(offset_w, offset_h))
+                quad_items[quad_idx] = np.rot90(img_arr, 3) / 10.0
+            elif item == "s":
+                strip_w = min(15, offset_w)
+                quad_items[quad_idx] = self.plumeStrip(
+                    offset_w, offset_h, strip_w, offset_h, (offset_w - strip_w) // 2, 0
+                )
+            elif item == "p":
+                pkt = self.odourPacket(
+                    width=offset_w,
+                    height=offset_h,
+                    velocity=1.0,
+                    packetFrequency=0.5,
+                    packetDuration=1.0,
+                    scale=1,
+                )
+                quad_items[quad_idx] = pkt.astype(float)
             else:
-                pass # is an integer, let that be a uniform field of pf
+                try:
+                    quad_items[quad_idx] = float(item)
+                except (TypeError, ValueError):
+                    quad_items[quad_idx] = 0.0
 
-            quad += 1
-        #
-        # odour_field[0:offsetW, 0:offsetH] = oq[2]
-        # odour_field[offsetW + 1:w, 0:offsetH] = oq[3]
-        # odour_field[0:offsetW, offsetH + 1:h] = oq[1]
-        # odour_field[offsetW + 1:w, offsetH + 1:h] = oq[0]
-
-        odour_field=self.gen(odour_field,oq,w,h)
-        self.toPlot(np.rot90(odour_field), plot)
-
+        odour_field = self.gen(odour_field, quad_items, w, h)
+        self.toPlot(np.rot90(odour_field), plot=plot)
         return odour_field
 
+    def gen(self, field: np.ndarray, quad: Sequence[Any], w: int, h: int) -> np.ndarray:
+        offset_w = int((w - 1) // 2)
+        offset_h = int((h - 1) // 2)
 
-    def gen(self,field,quad,w,h):
-        offsetW = int((w - 1) / 2)
-        offsetH = int((h - 1) / 2)
-        print offsetH,offsetW,w,h
-
-
-        field[0:offsetW, 0:offsetH] = quad[2]
-        field[offsetW :2*offsetW , 0:offsetH] = quad[3]
-        field[0:offsetW, offsetH :2*offsetH ] = quad[1]
-        field[offsetW :2*offsetW , offsetW :2*offsetW ] = quad[0]
+        field[0:offset_w, 0:offset_h] = quad[2]
+        field[offset_w : 2 * offset_w, 0:offset_h] = quad[3]
+        field[0:offset_w, offset_h : 2 * offset_h] = quad[1]
+        field[offset_w : 2 * offset_w, offset_h : 2 * offset_h] = quad[0]
         return field
 
+    def maskField(self, mq: Sequence[Any], w: int = 257, h: int = 257) -> np.ndarray:
+        mask_field = np.zeros((int(w), int(h)), dtype=float)
+        return self.gen(mask_field, mq, int(w), int(h))
 
-    def maskField(self, mq, w=257, h=257):
 
-        mask_field = np.zeros([w, h])
-        mask_field =self.gen(mask_field,mq,w,h)
-        return mask_field
-
-if __name__=='main':
-    f=FieldGen()
-    # from tbd.params import parameters
-    parameters = helper.paramsFromGUI()
-
-    odourField = f.odourPacket(width=parameters['worldSize'],
-                                             height=parameters['worldSize'],
-                                             scale=parameters['fieldRescale'],
-                                             packetFrequency=parameters['packetFrequency'],
-                                             plot=True,
-                                           velocity=parameters['maxSpeed'],
-
-                               packetDuration=parameters['packetDuration'])
+if __name__ == "__main__":
+    fg = FieldGen()
+    params = load_parameters()
+    fg.odourPacket(
+        width=params.get("worldSize", 257),
+        height=params.get("worldSize", 257),
+        scale=1,
+        packetFrequency=params.get("packetFrequency", 5.0),
+        plot=False,
+        velocity=max(0.1, float(params.get("maxSpeed", 1.0))),
+        packetDuration=params.get("packetDur", 0.048),
+    )

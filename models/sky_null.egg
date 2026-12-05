@@ -1,7 +1,7 @@
 <CoordinateSystem> { Z-Up }
 
 <Texture> clouds {
-  "models/clouds_null.png"
+  "./tex/clouds_null_.png"
   <Scalar> minfilter { linear_mipmap_linear }
   <Scalar> magfilter { linear_mipmap_linear }
 }

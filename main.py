@@ -1,11 +1,11 @@
-#!/usr/bin/env python
-from classes.myApp import MyApp, e
-app = MyApp()
+#!/usr/bin/env python3
+"""Main entry point for MultiMoVR 3D virtual reality arena."""
 
-try:
-    app.run()
+from __future__ import annotations
 
-finally:
-    e.exceptionFinally()
+from classes.cli import main_vr
+from classes.myApp import MyApp, e  # noqa: F401 (re-exported for backwards compatibility)
 
-# plt.show()  # for async plt plot window from closing
+
+if __name__ == "__main__":
+    raise SystemExit(main_vr())

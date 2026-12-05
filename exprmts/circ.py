@@ -1,83 +1,73 @@
+"""Circular visual assay: places an object around a circle of radius R plus 1 null control."""
+
+from __future__ import annotations
+
 import math
+from typing import Any
 
 from classes.experiment import Experiment
-from helping.importHelper import * # that is super dirty, please import only needed stuff
+from helping import helper
 
 
 class Circ(Experiment):
+    def __init__(
+        self,
+        showbase: Any,
+        parameters: dict[str, Any],
+        objPath1: str | None = None,
+        objScale1: float | None = None,
+        loadingString: str | None = None,
+    ):
+        super().__init__(showbase, parameters)
+        path1 = str(parameters["object1"] if objPath1 is None else objPath1)
+        scale1 = float(parameters["obj1Scale"] if objScale1 is None else objScale1)
 
-    def __init__(self, showbase, parameters,objPath1=parameters["object1"], objScale1=parameters["obj1Scale"], loadingString=None):
-
-        super(Circ, self).__init__(showbase, parameters)
-        self.idxArr = helper.randIndexArray(parameters["numObj"]+1, parameters[
-            "randPos"])  # creates the indexArray, which controls order of resetPositions
-                         # numObj+1 because of negative control, has to be number of positions +1 in GUI
-        print "indexArray: " + str(self.idxArr)
+        self.idxArr = helper.randIndexArray(
+            int(parameters["numObj"]) + 1, bool(parameters["randPos"])
+        )
         self.createTerrain()
         self.createSky()
-        self.obj1 = self.getObjects(objPath1, objScale1)
+        self.obj1 = self.getObjects(path1, scale1)
         self.setObjects(self.obj1)
 
-    def setObjects(self, *objects):
-        """
-        overwrites setObjects in experiment.py
-        creates object-positions for circ-object dependent on the case
-        case: number from idxArr which determines the circ-position
-        calls super-method after defining the position
-        :param objects: objects to set/move
-        """
+    def setObjects(self, *objects: Any) -> None:
+        self.case, self.trial, self.runNum = self.generateCase(
+            self.trial, self.runNum, addArrNum=1
+        )
 
-        # todo: there are unnecessary variable assignments, clean that
-        self.case, self.trial, self.runNum = self.generateCase(self.trial, self.runNum, addArrNum=1)
-
-        if self.case == max(self.idxArr):  # negative control
-            self.removeObj(objects)  # Always pass tuple to removeObj
+        if self.case == int(max(self.idxArr)):  # Negative control (empty arena)
+            self.removeObj(objects)
             self.objectPosition = [None]
         else:
-        # creates the circ-position with radius and angle relative to playerInit
-        # phi is phase ("offset" for special positions)
-            radius = parameters["radius"]
-            teta = 360 / (parameters["numObj"])
-            phi = parameters["phi"]
-            playerPos = parameters['playerInitPos']
+            radius = float(self.parameters["radius"])
+            num_obj = max(1, int(self.parameters["numObj"]))
+            theta = 360.0 / num_obj
+            phi = float(self.parameters["phi"])
+            player_pos = self.parameters["playerInitPos"]
 
-            # converts radius-angle-position to x/y-coordinates
-            x = playerPos[0] + (math.sin(math.radians(teta * self.case + phi)) * radius)
-            y = playerPos[1] + (math.cos(math.radians(teta * self.case + phi)) * radius)
-            z= parameters["obj1Z"]
+            x = float(player_pos[0]) + math.sin(math.radians(theta * self.case + phi)) * radius
+            y = float(player_pos[1]) + math.cos(math.radians(theta * self.case + phi)) * radius
+            z = float(self.parameters["obj1Z"])
+            self.objectPosition = [(x, y, z)]
 
-            self.temp = (x, y, z)
-            self.objectPosition = [self.temp]
+        super().setObjects(objects[0])
 
-        # ATTENTION! objects is a tuple, don't pass the tuple to super fct! pass the object/s
-        super(Circ, self).setObjects(objects[0])
+    def resetPosition(self) -> tuple[float, ...] | None:
+        res = super().resetPosition()
+        self.setObjects(self.obj1)
+        return res
 
-    def resetPosition(self):
-        """
-        overwrites resetPosition() in experiment.py
-        determines new player position
-        calls super
-        calls setObjects
-        """
-        super(Circ, self).resetPosition()
+    def startExperiment(self) -> None:
+        super().startExperiment()
+        self.idxArr = helper.randIndexArray(
+            int(self.parameters["numObj"]) + 1, bool(self.parameters["randPos"])
+        )
         self.setObjects(self.obj1)
 
-    def startExperiment(self):
-        """
-        overwrites startExperiment() in experiment.py
-        calls super (new trial), creates fresh idxArray for setup
-        sets Obj Position with new trial and idxArr
-        """
-        super(Circ, self).startExperiment()
-        self.idxArr = helper.randIndexArray(parameters["numObj"]+1, parameters["randPos"])
+    def retryRun(self, newList: bool = False) -> None:
+        if newList:
+            self.idxArr = helper.randIndexArray(
+                int(self.parameters["numObj"]) + 1, bool(self.parameters["randPos"])
+            )
+        super().retryRun()
         self.setObjects(self.obj1)
-
-    def retryRun(self, newList=False):
-        if newList == True:
-            self.idxArr = helper.randIndexArray(parameters["numObj"] + 1, parameters["randPos"])
-        super(Circ, self).retryRun()
-        self.setObjects(self.obj1)
-
-
-
-
