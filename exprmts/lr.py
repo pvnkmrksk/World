@@ -27,7 +27,9 @@ class Lr(Experiment):
         path2 = str(parameters["object2"] if objPath2 is None else objPath2)
         scale1 = float(parameters["obj1Scale"] if objScale1 is None else objScale1)
         scale2 = float(parameters["obj2Scale"] if objScale2 is None else objScale2)
-        ls = str(parameters["loadingString"] if loadingString is None else loadingString)
+        ls = str(parameters["loadingString"] if loadingString is None else loadingString).strip()
+        if ls.lower() == "lr":
+            ls = "11"
 
         n_cases = max(1, len(parameters.get("odourQuad", [0, "c", 0, "c"])))
         self.idxArr = helper.randIndexArray(n_cases, bool(parameters["randPos"]))

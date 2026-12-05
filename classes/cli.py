@@ -40,7 +40,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "-e",
         "--experiment",
         default=None,
-        help="Override loadingString ('11', '01', '10', '00', 'ang', 'circ', 'gain', 'maze', 'pf')",
+        help="Override loadingString ('lr', '11', '01', '10', '00', 'ang', 'circ', 'gain', 'maze', 'pf')",
     )
     parser.add_argument("--rekkefly-host", default=None, help="Rekkefly host (default: 127.0.0.1)")
     parser.add_argument("--rekkefly-udp-port", type=int, default=None, help="Rekkefly UDP port (default: 5601)")
@@ -64,7 +64,8 @@ def apply_cli_overrides(params: dict[str, Any], args: argparse.Namespace) -> dic
         out["displayMode"] = args.display
         out["humanDisplay"] = args.display == "single"
     if args.experiment is not None:
-        out["loadingString"] = args.experiment
+        exp_val = str(args.experiment).strip()
+        out["loadingString"] = "11" if exp_val.lower() == "lr" else exp_val
     if args.rekkefly_host is not None:
         out["rekkeflyHost"] = args.rekkefly_host
     if args.rekkefly_udp_port is not None:

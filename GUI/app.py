@@ -11,6 +11,7 @@ Provides:
 
 from __future__ import annotations
 
+import argparse
 import ast
 import copy
 import fractions
@@ -956,7 +957,7 @@ class RhagMainWindow(QtWidgets.QMainWindow):
     # ------------------------------------------------------------------
     # Process Launchers (VR Arena, Rekkefly, Settings, Strip Chart)
     # ------------------------------------------------------------------
-    def startVR(self) -> bool:
+    def startVR(self, _checked: bool = False, *, extra_args: list[str] | None = None) -> bool:
         """Auto-save ``VR.json`` and launch ``main.py`` cleanly via ``QProcess``."""
         if (
             self.vr_process is not None
@@ -985,6 +986,8 @@ class RhagMainWindow(QtWidgets.QMainWindow):
             "--telemetry-port",
             str(telem_port),
         ]
+        if extra_args:
+            args.extend(extra_args)
         proc.readyReadStandardOutput.connect(
             lambda: self._append_console(
                 "VR", bytes(proc.readAllStandardOutput()).decode("utf-8", errors="replace")
@@ -1328,16 +1331,51 @@ class RhagMainWindow(QtWidgets.QMainWindow):
         super().closeEvent(event)
 
 
+def build_gui_arg_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="multimovr-gui",
+        description="MultiMoVR Qt 6 Control & Live Telemetry Studio (World + Rekkefly)",
+    )
+    parser.add_argument(
+        "-c",
+        "--config",
+        default=None,
+        help="Optional preset path in GUI/jsonFiles/ to load on startup",
+    )
+    parser.add_argument(
+        "--telemetry-port",
+        type=int,
+        default=None,
+        help="Override localhost UDP telemetry port (default: 5615)",
+    )
+    return parser
+
+
 def main(argv: list[str] | None = None) -> int:
     """Launch the MultiMoVR Qt 6 / Qt 5 control & live telemetry application."""
-    args = list(sys.argv if argv is None else argv)
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    # Strip leading program name if caller passed full sys.argv
+    if raw_argv and Path(raw_argv[0]).name in (
+        "GUI.py",
+        "GUI_caller.py",
+        "app.py",
+        "multimovr-gui",
+        "world-gui",
+    ):
+        raw_argv = raw_argv[1:]
+
+    parser = build_gui_arg_parser()
+    parsed, qt_rest = parser.parse_known_args(raw_argv)
+
     app = QtWidgets.QApplication.instance()
     owns_app = app is None
     if app is None:
-        app = QtWidgets.QApplication(args)
+        app = QtWidgets.QApplication([sys.argv[0], *qt_rest])
     app.setApplicationName("MultiMoVR")
 
-    win = RhagMainWindow()
+    win = RhagMainWindow(telemetry_port=parsed.telemetry_port)
+    if parsed.config:
+        win.loadSettings(Path(parsed.config))
     win.show()
     if owns_app:
         return exec_app(app)  # type: ignore[arg-type]

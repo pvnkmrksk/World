@@ -1,12 +1,13 @@
-"""Interactive Tkinter test harness for classes.stimulus.Stimulus."""
+"""Interactive tkinter test harness for classes.stimulus.Stimulus."""
 
 from __future__ import annotations
 
-import tkinter as tk
 from classes import stimulus
 
 
 def main() -> None:
+    import tkinter as tk
+
     s = stimulus.Stimulus(nReps=4, genTimeSeries=True)
     root = tk.Tk()
     root.title("MultiMoVR Stimulus Tester")

@@ -876,7 +876,8 @@ img, video {
 .shot-card img {
   width: 100%;
   aspect-ratio: 16 / 10;
-  object-fit: cover;
+  object-fit: contain;
+  background: #0b1120;
   cursor: zoom-in;
   border-bottom: 1px solid var(--border-subtle);
 }

@@ -39,7 +39,7 @@ class Gui:
 def main(argv: list[str] | None = None) -> int:
     from GUI.app import main as _app_main
 
-    return _app_main(sys.argv if argv is None else argv)
+    return _app_main(sys.argv[1:] if argv is None else argv)
 
 
 if __name__ == "__main__":

@@ -45,7 +45,7 @@ def resolve_experiment_class(loading_string: str) -> tuple[type, str]:
         from exprmts.circ import Circ
 
         return Circ, "circ"
-    if (helper.isInt(ls) and len(ls) == 2) or ls == "ang":
+    if (helper.isInt(ls) and len(ls) == 2) or ls in ("ang", "lr", "LR"):
         from exprmts.lr import Lr
 
         return Lr, "lr"
@@ -350,16 +350,28 @@ class MyApp(ShowBase):
     def initHud(self) -> None:
         self.hud_visible: bool = bool(self.parameters.get("showHud", True))
         self.hud_text: OnscreenText | None = None
-        if self.aspect2d is not None:
+        top_left = getattr(self, "a2dTopLeft", None)
+        if top_left is not None:
+            parent_np = top_left
+            hud_pos = (0.05, -0.08)
+        elif self.aspect2d is not None:
+            parent_np = self.aspect2d
+            aspect = float(self.getAspectRatio() or 1.777)
+            hud_pos = (-max(1.0, aspect) + 0.05, 0.90)
+        else:
+            parent_np = None
+            hud_pos = (-1.68, 0.90)
+
+        if parent_np is not None:
             self.hud_text = OnscreenText(
                 text="",
-                pos=(-1.68, 0.90),
+                pos=hud_pos,
                 scale=0.040,
                 fg=(0.94, 0.97, 0.95, 0.95),
                 bg=(0.06, 0.10, 0.12, 0.62),
                 align=TextNode.ALeft,
                 mayChange=True,
-                parent=self.aspect2d,
+                parent=parent_np,
             )
             if not self.hud_visible:
                 self.hud_text.hide()

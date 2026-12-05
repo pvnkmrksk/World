@@ -126,7 +126,7 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
     "origin": [0, 0, 0],
     "packetDur": 0.048,
     "packetFrequency": 5.0,
-    "pausePlot": True,
+    "pausePlot": False,
     "pfGenTimeSeries": True,
     "pfMode": "ordered",
     "pfNReps": 14,
@@ -202,21 +202,42 @@ DEFAULT_PARAMETERS: dict[str, Any] = {
 
 _LEGACY_PREFIX_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # /home/<user>/catkin(_ws)/src/World/<rel> or .../world/<rel>
-    (re.compile(r"^/home/[^/]+/catkin(?:_ws)?/src/[Ww]orld/(.+)$"), r"\1"),
-    # /home/<user>/catkin/src/beginner/scripts/panda/world/<rel>
-    (re.compile(r"^/home/[^/]+/catkin/src/beginner/scripts/panda/world/(.+)$"), r"\1"),
+    (re.compile(r"^/home/[^/]+/catkin(?:_ws)?/src/[Ww]orld/+(.+)$"), r"\1"),
+    # /home/<user>/catkin/src/beginner/scripts/panda/world/<rel> or nested catkin src
+    (re.compile(r"^/home/[^/]+/catkin(?:_ws)?/src/.+?/[Ww]orld/+(.+)$"), r"\1"),
+    # /home/<user>/catkin/src/helpingWorld/<rel>
+    (re.compile(r"^/home/[^/]+/catkin(?:_ws)?/src/helpingWorld/+(.+)$"), r"helping/\1"),
     # /home/<user>/3D_Models/<rel>
     (re.compile(r"^/home/[^/]+/(3D_Models/.+)$"), r"models/\1"),
-    # /media/<user>/<uuid>/<rel> -> recordings/<rel> when external drive is absent
-    (re.compile(r"^/media/[^/]+/[^/]+/(.+)$"), r"bags/\1"),
+    # /media/<user>/<uuid>/<rel> -> bags/<rel> when external drive is absent
+    (re.compile(r"^/media/[^/]+/[^/]+/+(.+)$"), r"bags/\1"),
 )
 
 
-def normalize_asset_path(val: Any, repo_root: Path | str = REPO_ROOT) -> str:
+def _is_ros_topic_list(val: str) -> bool:
+    stripped = val.strip()
+    if not stripped.startswith("/"):
+        return False
+    if " " in stripped and any(
+        tok in stripped
+        for tok in ("/kinefly", "/trajectory", "/rhag_camera", "/servo_camera")
+    ):
+        return True
+    return stripped in ("/kinefly/flystate", "/trajectory")
+
+
+def normalize_asset_path(val: Any, repo_root: Path | str = REPO_ROOT) -> Any:
     """Convert legacy hardcoded Linux lab paths into portable repo-relative POSIX paths."""
     if val is None:
         return ""
-    s = str(val).strip()
+    if isinstance(val, Path):
+        val = val.as_posix()
+    elif not isinstance(val, str):
+        return val
+    if not val or _is_ros_topic_list(val):
+        return val
+
+    s = val.strip()
     if not s:
         return ""
 
@@ -331,13 +352,24 @@ def save_parameters(params: dict[str, Any], path: Path | str | None = None) -> P
     target.parent.mkdir(parents=True, exist_ok=True)
 
     serializable: dict[str, Any] = {}
+    tuple_keys: list[str] = list(params.get("toTuplify", []))
     for k, v in params.items():
+        if k == "toTuplify":
+            continue
         if isinstance(v, tuple):
+            if k not in tuple_keys:
+                tuple_keys.append(k)
             serializable[k] = list(v)
         elif k in ASSET_PATH_KEYS and isinstance(v, str):
             serializable[k] = normalize_asset_path(v, repo_root=REPO_ROOT)
         else:
             serializable[k] = v
+
+    for k in DEFAULT_PARAMETERS["toTuplify"]:
+        if k in serializable and k not in tuple_keys:
+            tuple_keys.append(k)
+    if tuple_keys or "toTuplify" in params:
+        serializable["toTuplify"] = tuple_keys
 
     tmp_path = target.with_suffix(target.suffix + ".tmp")
     with tmp_path.open("w", encoding="utf-8") as f:

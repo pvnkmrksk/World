@@ -59,7 +59,7 @@ multimovr-valve = "valve:main"
 multimovr-flow = "helping.flowVel:main"
 
 [tool.setuptools]
-packages = ["helping", "classes", "classes.backends", "exprmts", "GUI"]
+packages = ["helping", "classes", "classes.backends", "exprmts", "GUI", "models"]
 py-modules = ["main", "GUI", "GUI_caller", "boxGen", "turn", "valve"]
 include-package-data = false
 
