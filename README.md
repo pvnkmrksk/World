@@ -1,479 +1,243 @@
-# MultiMoVR - Multimodal Virtual Reality Arena
+# MultiMoVR (`World`) — Complex 3D Multimodal Virtual Environments for Insect Navigation
 
-A comprehensive virtual reality system for behavioral experiments with real-time tracking, multimodal stimulus delivery, and data collection. This system integrates camera-based tracking (Kinefly), ROS communication, 3D visualization (Panda3D), and hardware control for creating immersive experimental environments for insect behavioral studies.
+[![Project Website](https://img.shields.io/badge/Website-pvnkmrksk.github.io%2FWorld-10b981?style=flat-square)](https://pvnkmrksk.github.io/World/)
+[![PNAS Paper](https://img.shields.io/badge/PNAS%202020-10.1073%2Fpnas.1912124117-0284c7?style=flat-square)](https://doi.org/10.1073/pnas.1912124117)
+[![Open Access PMC](https://img.shields.io/badge/Open%20Access-PMC7275712-059669?style=flat-square)](https://pmc.ncbi.nlm.nih.gov/articles/PMC7275712/)
+[![Rekkefly Wing Tracker](https://img.shields.io/badge/Wing%20Tracker-Rekkefly%20(Rust)-f59e0b?style=flat-square)](https://github.com/pvnkmrksk/rekkefly)
+[![Dryad Dataset](https://img.shields.io/badge/Dryad%20Data-10.5061%2Fdryad.jq2bvq85s-8b5cf6?style=flat-square)](https://doi.org/10.5061/dryad.jq2bvq85s)
+[![PhD Thesis](https://img.shields.io/badge/Zenodo%20Thesis-10.5281%2Fzenodo.8333399-ec4899?style=flat-square)](https://doi.org/10.5281/zenodo.8333399)
+[![License: MIT](https://img.shields.io/badge/License-MIT-34d399?style=flat-square)](LICENSE)
 
-## 🎥 Watch the PhD Defense Video
+> **"Characterizing long-range search behavior in Diptera using complex 3D virtual environments"**  
+> **Pavan Kumar Kaushik**, **Marian Renz**, and **Shannon B. Olsson**  
+> *Proceedings of the National Academy of Sciences (PNAS)*, **117** (22), 12201–12207 (2020) · PMID: `32424090` · PMCID: `PMC7275712`
 
-[![PhD Defense Video](https://img.youtube.com/vi/nvKbHqxlY7s/maxresdefault.jpg)](https://www.youtube.com/watch?v=nvKbHqxlY7s&themeRefresh=1)
+**🌐 [Explore the Interactive Project Website & Video Theater →](https://pvnkmrksk.github.io/World/)**
 
-**[▶️ PhD Defense Presentation](https://www.youtube.com/watch?v=nvKbHqxlY7s&themeRefresh=1)** - Comprehensive overview of the research and system capabilities
+**MultiMoVR (`World`)** is an open-source, multimodal 3D virtual reality arena for studying closed-loop flight, visual depth perception (perspective and motion parallax), anemotaxis, and turbulent odor-plume tracking in tethered flying insects over kilometer-scale periodic landscapes (`1025 × 1025 m`).
 
-## 📚 Key Resources
+Originally developed on Python 2.7 / Qt 4 / ROS 1 Kinefly, this **v2.0 posterity release** runs natively on **macOS, Linux, and Windows** with **Python 3.10+ (`uv` / `pip`)**, **Panda3D 1.10+**, a modern **Qt 6 (`PySide6`) Control & Live Telemetry Studio**, zero-dependency integration with **[Rekkefly](https://github.com/pvnkmrksk/rekkefly)** (replacing legacy Kinefly), and a **Standalone Autonomous Virtual Fly** mode requiring **zero ROS or physical hardware**.
 
-- **📄 PNAS Paper**: [Multimodal virtual reality arena for behavioral experiments](https://www.pnas.org/doi/10.1073/pnas.1912124117)
-- **📖 PhD Thesis**: [Complete thesis documentation and methodology](https://zenodo.org/records/8333399)
-- **🐳 Improved Kinefly**: [Enhanced Docker-based Kinefly](https://github.com/pvnkmrksk/Kinefly_Docker) - One-command startup with better error handling
+---
 
-## System Overview
+## 📸 Visual Overview
 
-MultiMoVR provides:
-- **Real-time tracking**: Camera-based wing beat amplitude detection using Kinefly
-- **3D Virtual Environments**: Immersive visual environments with wind and odor fields
-- **Multimodal Stimuli**: Simultaneous visual, wind, and odor delivery
-- **Hardware Integration**: Custom-built wind/odor delivery system with 16 capillaries
-- **Data Collection**: Comprehensive logging of behavioral and experimental data
-- **ROS Integration**: Distributed system architecture for scalability
+![MultiMoVR Arena & Closed-Loop Gain Calibration](pnas.1912124117fig01.jpeg)
+*Figure 1 (Kaushik, Renz & Olsson, PNAS 2020): **(A)** The 32-cm-wide, 60-cm-tall prism arena composed of three 165 Hz IPS monitors surrounding a tethered insect inside a 16-capillary directional wind and odor delivery ring. **(B)** CAD views of the closed-loop 16-capillary wind/odor revolver and fast 3/2 solenoid valve. **(C)** Stability (mean error) vs. maneuverability (SD of error) across closed-loop yaw gains in the apple fly Rhagoletis pomonella (optimal regime ≈ 36 deg·deg⁻¹·s⁻¹).*
 
-### System Components
+| Modernized Qt 6 Control & Telemetry Studio (`multimovr-gui`) | Panda3D 1.10 Closed-Loop 3D Arena (`multimovr`) |
+| :---: | :---: |
+| ![Qt 6 Control Studio](docs/assets/screenshots/gui_overview.png) | ![Panda3D 3D Arena](docs/assets/screenshots/vr_arena.png) |
 
-![MultiMoVR System Overview](pnas.1912124117fig01.jpeg)
-*Figure 1: MultiMoVR system components. (A) Experimental setup showing the virtual reality environment with naturalistic scenery and the physical apparatus including the wind/odor delivery system and camera tracking. (B) 3D rendered exploded views of the custom-built 16-capillary wind/odor delivery system components. (C) Graph showing the relationship between gain and system performance, demonstrating the trade-off between maneuverability and stability.*
+---
 
-## Hardware Requirements
+## 🎬 PNAS Supplementary Movies (S1–S5) & PhD Defense
 
-### Core Components
-- **High-refresh-rate gaming monitors**: Asus ROG PG279Q (165 Hz IPS panel) for visual display
-- **Camera**: Modified PS3 Eye camera (187 fps) with custom C-mount lens
-- **Wind/Odor Delivery**: Custom-built 16-capillary system with stepper motor control
-- **Frame**: 1m³ aluminum profile extrusion frame
-- **Computer**: Gaming PC with i7-5690K CPU, NVIDIA 980 TI GPU, 32 GB RAM
+All five peer-reviewed supplementary videos (`CC BY-NC-ND 4.0`) can be streamed interactively on the **[Project Website](https://pvnkmrksk.github.io/World/#movies)** or accessed directly via the NIH/NLM Open-Access repository:
 
-### System Specifications
-- **Visual Field**: 360° horizontal, 140° vertical field of view
-- **Latency**: Visual (66ms), Wind (36ms), Odor (60ms ± 4ms)
-- **Virtual World**: 1025m × 1025m with periodic boundaries
-- **Translational Velocity**: 0.5-1 m/s (configurable)
-- **Luminosity**: ~1000 lux at insect location
+| Movie | Description & Behavioral Assay | Specs | Open-Access Links |
+| :--- | :--- | :--- | :--- |
+| **Movie S1** | **Live MultiMoVR Arena Overview** — Physical 3-monitor 165 Hz prism arena, 16-capillary revolver, real-time wing tracking, and live closed-loop control by *R. pomonella*. | `720p` · `0:59` | [Direct MP4](https://pmc-oa-opendata.s3.amazonaws.com/PMC7275712.1/pnas.1912124117.sm01.mp4) · [PMC](https://pmc.ncbi.nlm.nih.gov/articles/instance/7275712/bin/pnas.1912124117.sm01.mp4) · [PNAS](https://www.pnas.org/doi/suppl/10.1073/pnas.1912124117/suppl_file/pnas.1912124117.sm01.mp4) |
+| **Movie S2** | **Apple Fly Host-Tree Approach** — *R. pomonella* navigating to a virtual 3D tree with wingbeat & 2D trajectory overlays, canopy saccades, and `<10 cm` landing leg extension. | `720p` · `0:52` | [Direct MP4](https://pmc-oa-opendata.s3.amazonaws.com/PMC7275712.1/pnas.1912124117.sm02.mp4) · [PMC](https://pmc.ncbi.nlm.nih.gov/articles/instance/7275712/bin/pnas.1912124117.sm02.mp4) · [PNAS](https://www.pnas.org/doi/suppl/10.1073/pnas.1912124117/suppl_file/pnas.1912124117.sm02.mp4) |
+| **Movie S3** | **Cross-Species Dipteran VR & Hovering** — Mosquito (*Aedes aegypti*) and crane fly (*Pselliophora laeta*) approaching 3D trees, plus hoverfly (*Eristalis tenax*) hovering at a 3D flower via closed-loop WBAS speed control. | `720p` · `1:41` | [Direct MP4](https://pmc-oa-opendata.s3.amazonaws.com/PMC7275712.1/pnas.1912124117.sm03.mp4) · [PMC](https://pmc.ncbi.nlm.nih.gov/articles/instance/7275712/bin/pnas.1912124117.sm03.mp4) · [PNAS](https://www.pnas.org/doi/suppl/10.1073/pnas.1912124117/suppl_file/pnas.1912124117.sm03.mp4) |
+| **Movie S4** | **3D Motion Parallax** — Differential optic expansion between a small nearby tree and a 2× larger, 2× more distant tree subtending equal initial visual angles. | `720p` · `0:24` | [Direct MP4](https://pmc-oa-opendata.s3.amazonaws.com/PMC7275712.1/pnas.1912124117.sm04.mp4) · [PMC](https://pmc.ncbi.nlm.nih.gov/articles/instance/7275712/bin/pnas.1912124117.sm04.mp4) · [PNAS](https://www.pnas.org/doi/suppl/10.1073/pnas.1912124117/suppl_file/pnas.1912124117.sm04.mp4) |
+| **Movie S5** | **Multimodal Odor Plume Tracking** — Closed-loop upwind optomotor anemotaxis and casting inside an intermittent `1–10 Hz` host-fruit volatile strip coupled with directional wind. | `540p` · `1:20` | [Direct MP4](https://pmc-oa-opendata.s3.amazonaws.com/PMC7275712.1/pnas.1912124117.sm05.mp4) · [PMC](https://pmc.ncbi.nlm.nih.gov/articles/instance/7275712/bin/pnas.1912124117.sm05.mp4) · [PNAS](https://www.pnas.org/doi/suppl/10.1073/pnas.1912124117/suppl_file/pnas.1912124117.sm05.mp4) |
 
-## Bill of Materials
+- **🎥 PhD Defense Presentation (YouTube):** [*Prakruti Maye: Using Virtual Reality to deconstruct insect ecology*](https://www.youtube.com/watch?v=nvKbHqxlY7s) by Pavan Kumar Kaushik
+- **📖 PhD Dissertation (Zenodo Open Access):** [`10.5281/zenodo.8333399`](https://doi.org/10.5281/zenodo.8333399) (Full 70.5 MB HQ PDF + chapters)
+- **💾 Raw Trajectory Datasets (Dryad):** [`10.5061/dryad.jq2bvq85s`](https://doi.org/10.5061/dryad.jq2bvq85s) (2.86 GB `.h5` behavioral datasets + `MultiMoVR_Setup.zip` CAD & setup files)
 
-### Core System Components
+---
 
-| S/L No | Item | Description | Quantity | Rate (USD) | Cost (USD) |
-|--------|------|-------------|----------|------------|------------|
-| 1 | 2020 aluminum frame | Generic extrusions | 12 m | 5.6 | 67 |
-| 2 | T-Profile nuts, corner brackets | Generic extrusion attachments | 30 | 0.7 | 21 |
-| 3 | XY plane DSLR macro slider | Neewer pro 4-way macro focus rail 10033981 | 1 | 28 | 28 |
-| 4 | Ball socket DSLR tripod head | Generic swivel head | 1 | 4 | 4 |
-| 5 | Web camera with IR hack | Sony PS3 eye, hacked for IR pass and allow C-mount | 1 | 4 | 4 |
-| 6 | Varifocal C-mount Lens | Pashay CP550 5-50mm C mount lens | 1 | 21 | 21 |
-| 7 | Closed loop stepper motor | uStepper NEMA 17 | 1 | 70 | 70 |
-| 8 | Arduino microcontroller | Arduino Uno | 1 | 4 | 4 |
-| 9 | MOSFET relay | Generic IRF540 module | 1 | 1 | 1 |
-| 10 | High speed 3/2 solenoid valve | Landefeld M3M5 ES 24 V | 1 | 140 | 140 |
-| 11 | Custom odor bottle | PEEK custom CNC milled | 2 | 28 | 56 |
-| 12 | Tubing connectors and accessories | Generic T,Y and elbow push fit connectors | 20 | 0.7 | 14 |
-| 13 | 3D printed parts | Wind delivery system, lens holders, manipulators | 20 h | 2 | 40 |
-| 14 | IR emitter | SFH 4550, Osram | 2 | 1 | 2 |
-| | **Sub Total** | | | | **473** |
+## ⚡ 30-Second Quickstart (macOS, Linux & Windows)
 
-### Optional Computer Accessories
+No ROS installation, catkin workspace, or Arduino hardware is required to run MultiMoVR out of the box.
 
-| S/L No | Item | Description | Quantity | Rate (USD) | Cost (USD) |
-|--------|------|-------------|----------|------------|------------|
-| 15 | Gaming monitors | ASUS ROG Swift PG279q | 3 | 1050 | 3149 |
-| 16 | CPU | Intel Core i7-5820K Haswell-E 6-Core | 1 | 448 | 448 |
-| 17 | Motherboard | Asus X99 Sabertooth | 1 | 448 | 448 |
-| 18 | GPU | Asus Geforce GTX 980 Ti | 1 | 910 | 910 |
-| 19 | RAM | G.SKILL 32GB (8GB X 4) DDR4 | 1 | 224 | 224 |
-| 20 | SMPS | Antec VP700EC SMPS | 1 | 98 | 98 |
-| 21 | SSD | Samsung 850 Pro 512GB | 2 | 448 | 896 |
-| 22 | HDD | Seagate HDD 4 TB desktop | 1 | 154 | 154 |
-| 23 | Chassis | Cooler Master 690 chassis | 1 | 168 | 168 |
-| | **Sub Total** | | | | **6495** |
-
-**Total System Cost**: $6,968 USD (including optional computer accessories)
-
-## Software Requirements
-
-### Operating System
-- **Ubuntu 14.04 LTS** (original implementation) or **Ubuntu 18.04 LTS** (updated)
-- **ROS Indigo** (Ubuntu 14.04) or **ROS Melodic** (Ubuntu 18.04)
-- **Python 2.7** with scientific computing packages
-- **Panda3D** 3D graphics engine
-- **Qt4** GUI framework
-
-### Key Dependencies
-- **Kinefly**: Wing beat amplitude detection ([Improved Docker version](https://github.com/pvnkmrksk/Kinefly_Docker))
-- **ROS packages**: roscpp, rospy, std_msgs, geometry_msgs
-- **Python packages**: pandas, scipy, seaborn, pyqtgraph, numpy
-- **Camera support**: usb_cam, uvc_camera packages
-
-## Installation Guide
-
-### 1. System Setup
-
-Update your system and install essential packages:
+### Option A: With `uv` (Recommended)
 
 ```bash
-sudo apt-get update
-sudo apt-get install fail2ban ufw terminator git v4l-utils -y
+git clone https://github.com/pvnkmrksk/World.git
+cd World
+uv sync
+
+# 1. Launch the Qt 6 Control & Live Telemetry Studio
+uv run multimovr-gui
+
+# 2. Or launch the 3D VR arena directly with an autonomous closed-loop Virtual Fly!
+uv run multimovr --tracker virtual_fly --display panoramic --experiment lr
 ```
 
-### 2. ROS Installation
-
-#### For Ubuntu 14.04 LTS (ROS Indigo):
+### Option B: Standard `pip` Virtual Environment
 
 ```bash
-# Add ROS repository
-sudo sh -c 'echo "deb http://packages.ros.org/ros/ubuntu trusty main" > /etc/apt/sources.list.d/ros-latest.list'
-wget https://raw.githubusercontent.com/ros/rosdistro/master/ros.key -O - | sudo apt-key add -
+python3 -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
 
-# Install ROS
-sudo apt-get update
-sudo apt-get install ros-indigo-desktop-full -y
-
-# Setup ROS environment
-source /opt/ros/indigo/setup.bash
-mkdir -p ~/catkin/src
-cd ~/catkin/src
-catkin_init_workspace
-cd ~/catkin
-catkin_make
-
-# Add to bashrc
-echo "source ~/catkin/devel/setup.bash" >> ~/.bashrc
-sudo -E rosdep init
-rosdep update
-source ~/.bashrc
+multimovr-gui
+# or: python GUI.py
+# or: python main.py --tracker virtual_fly --display single
 ```
 
-#### For Ubuntu 18.04 LTS (ROS Melodic):
+---
+
+## 🦀 Real-Time Wing Tracking with Rekkefly (Replaces Kinefly)
+
+MultiMoVR natively integrates with **[Rekkefly](https://github.com/pvnkmrksk/rekkefly)**—a standalone, single-binary **Rust** real-time tethered-insect wingbeat analyzer (~340 µs/frame morphological `wing_blur` detector, zero ROS/OpenCV/Docker dependencies, available for macOS `.dmg`, Linux `.deb`, Windows `.exe`, or `cargo build --release`).
+
+- **Identical Biophysical Coordinate Convention:** Left (`L`) and right (`R`) leading-edge stroke angles are streamed in **radians** (`0` at the outward perpendicular to the body axis, positive toward the head), feeding MultiMoVR's control laws directly with zero sign or unit conversion:
+  - **Closed-Loop Heading (`WBAD`):** $\text{WBAD} = L - R + \text{DC}_{\text{offset}}$, $\quad \psi_{t+1} = \psi_t - \text{Gain} \times \text{WBAD}$
+  - **Closed-Loop Thrust (`WBAS`):** $\text{WBAS} = L + R$, linearly scaled between `minFlightSpeed` and `maxFlightSpeed`
+- **Dual Zero-Dependency Transports:** Listens concurrently on **UDP JSON (`127.0.0.1:5601`)** (holding last valid stroke angles cleanly when `angle_rad` is `null`) and **ZMTP 3.0 ZMQ PUB (`tcp://127.0.0.1:9871`)** (using `pyzmq` if installed, or a built-in pure-Python stdlib TCP ZMTP 3.0 fallback).
+
+### Running with Rekkefly (Synthetic Flapping Demo or Live Camera)
 
 ```bash
-# Add ROS repository
-sudo sh -c 'echo "deb http://packages.ros.org/ros/ubuntu bionic main" > /etc/apt/sources.list.d/ros-latest.list'
-sudo apt-key adv --keyserver 'hkp://keyserver.ubuntu.com:80' --recv-key C1CF6E31E6BADE8868B172B4F42ED6FBAB17C654
+# Terminal 1: Start Rekkefly with its built-in synthetic flapping fly (--demo) or a live camera
+rekkefly --demo --zmq-port 9871 --udp-target 127.0.0.1:5601
 
-# Install ROS
-sudo apt update
-sudo apt install ros-melodic-desktop-full -y
+# Live high-speed rig camera example:
+# rekkefly --device 0 --zmq-port 9871 --udp-target 127.0.0.1:5601
 
-# Setup ROS environment
-source /opt/ros/melodic/setup.bash
-mkdir -p ~/catkin_ws/src
-cd ~/catkin_ws/src
-catkin_init_workspace
-cd ~/catkin_ws
-catkin_make
-
-# Add to bashrc
-echo "source ~/catkin_ws/devel/setup.bash" >> ~/.bashrc
-sudo rosdep init
-rosdep update
-source ~/.bashrc
+# Terminal 2: Launch MultiMoVR connected to Rekkefly
+uv run multimovr --tracker rekkefly --display panoramic --config GUI/jsonFiles/phase2/appleF_apple.json
 ```
 
-### 3. Camera Setup
+> **Tip:** Inside `multimovr-gui`, click **Launch Rekkefly** in the top toolbar to spawn and supervise `rekkefly` automatically, **Rekkefly Settings** to inspect your platform rig `.toml`, and **Live Wing Plot** to open the built-in rolling `L`, `R`, `WBAD`, `WBAS`, and `Slip` strip chart!
 
-Install USB camera support:
+---
 
-```bash
-sudo apt-get install libv4l-dev -y
-cd ~/catkin/src
-git clone https://github.com/bosch-ros-pkg/usb_cam.git
-cd ~/catkin
-catkin_make
-```
+## 🖥️ CLI Reference & Keyboard Controls
 
-Install UVC camera support:
+### Primary Entry Points
 
-```bash
-cd ~/catkin/src
-git clone https://github.com/ktossell/camera_umd.git
-rosdep install camera_umd uvc_camera jpeg_streamer
-cd ~/catkin
-catkin_make
-```
+| Command | Description |
+| :--- | :--- |
+| `multimovr` / `world-vr` / `python main.py` | Launches the Panda3D 3D virtual reality arena |
+| `multimovr-gui` / `world-gui` / `python GUI.py` | Launches the Qt 6 Control & Live Telemetry Studio |
+| `multimovr-turn` | Hardware CLI to test/calibrate the 16-capillary stepper/servo revolver |
+| `multimovr-valve` | Hardware CLI to toggle odor/blank solenoid valves (`casePort` 97–99) |
+| `multimovr-flow` | Hardware CLI & utility for airflow velocity calibration |
 
-### 4. Kinefly Installation
+### `multimovr` (`main.py`) Flags
 
-Install dependencies for Kinefly:
+| Flag | Choices / Default | Description |
+| :--- | :--- | :--- |
+| `--config PATH` | `GUI/jsonFiles/VR.json` | Path to experiment JSON preset (24 presets included in `GUI/jsonFiles/`) |
+| `--tracker MODE` | `auto` (`auto`, `rekkefly`, `simulated`, `virtual_fly`, `ros_kinefly`) | Wing-tracking input backend (`virtual_fly` runs autonomous closed-loop behavior) |
+| `--display MODE` | `single` (`single`, `panoramic`, `rig`) | `single` (`1280×720`), `panoramic` (3-camera split preview), or `rig` (`4320×2560` 3-monitor arena) |
+| `--experiment EXP` | From config (`lr`, `circ`, `gain`, `maze`, `pf`) | Override active behavioral assay paradigm |
+| `--telemetry-port PORT` | `5615` | Localhost UDP JSON port streaming live 165 Hz state to `multimovr-gui` |
+| `--no-hardware` | Auto-detected | Force virtualized Arduino stepper/valve backend |
+| `--headless` | `False` | Run Panda3D with `window-type offscreen` + null audio (for CI/batch runs) |
+| `--frames N` | Unlimited | Step `N` simulation frames and exit cleanly |
+| `--screenshot PATH` | None | Save rendered arena frame to `.png` |
 
-```bash
-sudo apt-get install -y python-rosinstall ros-indigo-cmake-modules python-setuptools python-numpy python-scipy libdc1394-22-dev intltool gobject-introspection
-```
+### Live Arena Keyboard Shortcuts
 
-Setup Kinefly:
+| Key(s) | Action |
+| :--- | :--- |
+| `Arrow Up / Down` | Increase / decrease manual flight speed |
+| `Arrow Left / Right` | Manual yaw turn (in `simulated` / keyboard mode) |
+| `p` / `o` | Enable **Closed-Loop** (`p`) vs. **Open-Loop** (`o`) WBAD heading control |
+| `l` / `k` | Enable **Closed-Loop WBAS** (`l`) vs. **Open-Loop** (`k`) speed/hovering control |
+| `u` / `y` | Increment / decrement closed-loop `gain` (`gainIncrement`) |
+| `h` / `j` | Increment / decrement wing `DCoffset` (radians) to center WBAD symmetry |
+| `1/2`, `3/4` | Adjust `minWbas` (`1/2`) and `maxWbas` (`3/4`) thresholds live |
+| `5/6`, `7/8` | Adjust `minFlightSpeed` (`5/6`) and `maxFlightSpeed` (`7/8`) live |
+| `F5` / `F6` | Mark fly state as non-flying (`F5`) / actively flying (`F6`) |
+| `e` (`F12`) / `d` | Start (`e`/`F12`) / stop (`d`) portable `CSV + JSON` trajectory session recording |
+| `H` (`Shift+h`) | Toggle on-screen real-time telemetry HUD overlay |
 
-**Option 1: Traditional Installation**
-```bash
-mkdir ~/src.git
-echo "export ROS_PACKAGE_PATH=~/src.git:~/src.hg:~/catkin:$ROS_PACKAGE_PATH" >> ~/.bashrc
+---
 
-# Get required ROS packages
-cd ~/src.git
-git clone https://github.com/ssafarik/ledpanels
-git clone https://github.com/ssafarik/phidgets
-git clone https://github.com/pvnkmrksk/Kinefly.git
+## 🧪 Experimental Paradigms (`exprmts/`)
 
-# Setup udev rules
-sudo cp ~/src.git/Kinefly/udev/99-phidgets.rules /etc/udev/rules.d
+- **`lr` (`exprmts/lr.py` — Left/Right Choice, Reactive Distance & Motion Parallax):** Places 3D host trees, flowers, or target columns at configurable distances (`3–24 m`) and scales, supporting mirror-symmetric 3D perspective and equal-visual-angle motion parallax assays (`Fig. 2`, `Movies S2–S4`).
+- **`circ` (`exprmts/circ.py` — 4-Quadrant Windscapes & Odor Plumes):** Divides the `1025 × 1025 m` periodic world into 4 independent quadrants with configurable cardinal windfields and `1–10 Hz` intermittent odor strips/masks (`Figs. 3–4`, `Movie S5`).
+- **`gain` (`exprmts/gain.py` — Objective Gain Calibration):** Sweeps imposed geometric/arithmetic yaw turns across closed-loop gain steps (`[1, 2, 4, 8, 16, 32, ...]`) to compute species-specific stability vs. maneuverability curves (`Fig. 1C`).
+- **`maze` (`exprmts/maze.py` — Multi-Object Canopy Array):** Populates dense 3D object arrays for foreground segmentation and obstacle-negotiation trajectories.
+- **`pf` (`exprmts/pf.py` — Pulse-Frequency Train Assay):** Delivers ordered or shuffled pre-stimulus / stimulus / post-stimulus odor packet trains across `[0.032 .. 16 Hz]`.
 
-# Build Kinefly
-rosmake Kinefly
+---
 
-# Configure rig
-cd Kinefly/launch
-echo "export RIG=rhag" >> ~/.bashrc
-source ~/.bashrc
-```
+## 🔧 Hardware Specifications & Bill of Materials
 
-**Option 2: Improved Docker Version (Recommended)**
-For easier setup and better portability, use the [Kinefly Docker version](https://github.com/pvnkmrksk/Kinefly_Docker):
+When connected to a physical rig, MultiMoVR auto-discovers Arduino controllers across macOS (`/dev/cu.usbmodem*`), Linux (`/dev/ttyACM*`, `/dev/ttyUSB*`), and Windows (`COM*`) using a shared serial connection pool and binary `[255, casePort, state]` framing (`arduino/` sketches included).
 
-```bash
-# Clone the improved Kinefly Docker repository
-git clone https://github.com/pvnkmrksk/Kinefly_Docker.git
-cd Kinefly_Docker
+- **Visual Display:** 3 × ASUS ROG Swift PG279Q (`165 Hz` IPS, `360°` horizontal × `140°` vertical FOV, `66 ms` latency, `~1000 lux`)
+- **Wing Tracking:** IR-modified Sony PS3 Eye (`187 fps`) + `5–50 mm` varifocal C-mount lens + 2 × Osram SFH 4550 `850 nm` IR emitters, analyzed by **Rekkefly**
+- **Directional Wind (`36 ms` latency) & Odor (`60 ± 4 ms` latency):** 16-capillary 3D-printed revolver driven by a closed-loop `uStepper NEMA 17` + `Landefeld M3M5 ES 24V` high-speed 3/2 solenoid valve + CNC-milled PEEK odor bottles (**~$473 USD** total core rig hardware; **$6,968 USD** including 3 × 165 Hz monitors & GPU workstation — see full itemized BOM in [SI Appendix Table S2](https://pmc-oa-opendata.s3.amazonaws.com/PMC7275712.1/pnas.1912124117.sapp.pdf) and the [Project Website](https://pvnkmrksk.github.io/World/#quickstart)).
 
-# One command to start everything
-./dev-kinefly.sh          # Start Kinefly + ZMQ bridge on port 9871
-./dev-kinefly.sh 9872     # Custom port
+---
 
-# Features include:
-# - One command startup
-# - Configurable ports
-# - Graceful shutdown
-# - Automatic cleanup
-# - Easy configuration management
-```
+## 📂 Repository Structure
 
-### 5. Python Dependencies
-
-Install Python packages:
-
-```bash
-sudo apt-get install python-pip -y
-sudo -E -H pip install json_tricks easygui pandas jupyter seaborn pyqtgraph rosbag_pandas pathlib arduino_python
-sudo apt-get install ros-indigo-rospy-message-converter python-skimage python-skimage-doc -y
-```
-
-### 6. MultiMoVR Installation
-
-Clone and setup the MultiMoVR system:
-
-```bash
-cd ~/catkin/src
-git clone --depth 1 https://github.com/pvnkmrksk/world.git
-mv world World
-cd ~/catkin
-catkin_make
-```
-
-### 7. Panda3D Installation
-
-Install the 3D graphics engine:
-
-```bash
-wget https://www.panda3d.org/download/panda3d-1.9.3/panda3d1.9_1.9.3~trusty_amd64.deb
-sudo apt-get install dpkg
-sudo dpkg -i panda3d1.9_1.9.3~trusty_amd64.deb
-```
-
-### 8. GUI Development Tools
-
-Install Qt4 for GUI development:
-
-```bash
-sudo apt-get install python-qt4 pyqt4-dev-tools qt4-designer -y
-```
-
-### 9. Final Setup
-
-Restart your system to ensure all changes take effect:
-
-```bash
-sudo reboot
-```
-
-## Usage
-
-### Starting the System
-
-1. **Launch ROS core**:
-   ```bash
-   roscore
-   ```
-
-2. **Start camera tracking** (in a new terminal):
-   ```bash
-   roslaunch uvc_camera camera_node.launch
-   ```
-
-3. **Launch Kinefly** (in a new terminal):
-   ```bash
-   roslaunch Kinefly main.launch
-   ```
-
-4. **Run the MultiMoVR system** (in a new terminal):
-   ```bash
-   cd ~/catkin/src/World
-   python main.py
-   ```
-
-### Experimental Protocols
-
-The system supports multiple experimental paradigms:
-
-#### Visual Assay
-- Four virtual worlds: object left, object right, no object, objects both sides
-- Gain optimization for species-specific optimal ranges
-- Distance assays with different initial positions
-
-#### Windscape Assay
-- Four wind conditions: open-loop, easterly, westerly, northerly
-- Directional airflow cues from 16-capillary system
-- Variable airflow velocities
-
-#### Odor Assay
-- Combined wind and odor delivery
-- 2m-wide rectangular odor strips with gradient
-- 1-10 Hz packet frequency over 25m distance
-
-### Configuration
-
-The system uses JSON configuration files located in `GUI/jsonFiles/` to define experimental parameters. Key configuration options include:
-
-- **Experiment types**: Visual, wind, odor, and combined assays
-- **Stimulus parameters**: Wind fields, odor delivery, visual cues
-- **Hardware settings**: Stepper motor control, valve timing, sensor calibration
-- **Data logging**: Recording parameters and output formats
-
-### GUI Interface
-
-Launch the graphical interface:
-
-```bash
-cd ~/catkin/src/World
-python GUI.py
-```
-
-## System Architecture
-
-### ROS Node Structure
-- **Camera Node**: Preprocesses and publishes live camera stream
-- **Kinefly Node**: Analyzes stream and publishes wing beat angles
-- **VR Node**: Computes trajectory and stimulus states using WBAD
-- **GUI Node**: Provides real-time visualization and control
-
-### Key Algorithms
-
-**Wing Beat Amplitude Difference (WBAD)**:
-```
-WBAD = LeftWingAmplitude - RightWingAmplitude
-NewHeading = CurrentHeading - Gain × WBAD
-```
-
-**Speed Control (WBAS)**:
-```
-WBAS = LeftWingAmplitude + RightWingAmplitude
-NewSpeed = (MaxSpeed - MinSpeed) × (WBAS - MinWBAS) / (MaxWBAS - MinWBAS)
-```
-
-## Project Structure
-
-```
+```text
 World/
-├── classes/           # Core system classes (MyApp, Player, Environment)
-├── exprmts/          # Experiment implementations (circ, lr, gain, maze, pf)
-├── GUI/              # User interface and configuration files
-├── helping/          # Utility functions and parameter definitions
-├── arduino/          # Arduino control code for hardware
-├── msg/              # ROS message definitions
-├── models/           # 3D models and textures
-└── main.py           # Main application entry point
+├── classes/                # Core Panda3D VR engine (MyApp, Sky, Terrain, FieldGen, Tunnels)
+│   ├── assets.py           # Cross-platform path normalizer & procedural 3D mesh fallbacks
+│   ├── cli.py              # Unified CLI entrypoint (`multimovr` / `world-vr`)
+│   └── backends/           # Pluggable Rekkefly/VirtualFly trackers, UDP telemetry, hardware & CSV recorder
+├── exprmts/                # Behavioral paradigms: lr, circ, gain, maze, pf
+├── GUI/                    # Modernized Qt 6 (PySide6 + pyqtgraph) studio, compasses, strip chart & 24 JSON presets
+├── helping/                # Shared config contract (`config.py`), parameters & calibration utilities
+├── models/                 # 3D `.egg`/`.bam` skyboxes, trees, spheres, terrain & 2D spatial odor/plume maps
+├── ame_desert/ ame_siege/ ely_hills/  # Panoramic 6-face skybox cubemaps
+├── arduino/                # Microcontroller sketches for stepper revolver, 3/2 valves, PID & flow sensors
+├── msg/                    # Legacy ROS 1 `.msg` definitions (optional backward compatibility)
+├── docs/                   # Interactive scientific project website (https://pvnkmrksk.github.io/World/)
+├── tests/                  # Headless Panda3D, Qt 6 offscreen, and Rekkefly UDP/ZMQ automated test suite
+├── main.py                 # VR simulation entrypoint
+├── GUI.py / GUI_caller.py  # Control & telemetry GUI entrypoints
+└── pyproject.toml          # PEP 621 Python 3.10+ packaging (`uv` / `pip`)
 ```
 
-## Troubleshooting
+---
 
-### Common Issues
+## 🔗 Related Ecosystem Projects
 
-1. **Camera not detected**: Check USB connections and run `lsusb` to verify device recognition
-2. **ROS communication errors**: Ensure roscore is running and all nodes are properly sourced
-3. **Permission errors**: Check udev rules installation and user permissions for hardware access
-4. **Python import errors**: Verify all dependencies are installed and Python path is correct
-5. **Wing tracking issues**: Adjust DC offset parameter for each insect to ensure symmetrical WBAD distribution
+- **[Rekkefly (`pvnkmrksk/rekkefly`)](https://github.com/pvnkmrksk/rekkefly):** Ultra-fast native Rust real-time wingbeat tracker for tethered insects (macOS, Linux, Windows), directly replacing ROS 1 Kinefly.
+- **[MATREX VR (`pvnkmrksk/matrexVR`)](https://github.com/pvnkmrksk/matrexVR):** Next-generation Unity Engine multimodal VR platform featuring parametric 3D-printable modules and 6-axis force-torque behavioral sensing.
 
-### Performance Optimization
+---
 
-- Use gaming-grade hardware for optimal performance
-- Ensure adequate cooling for sustained high-performance operation
-- Monitor system resources during long experimental sessions
+## 🧪 Running Automated Tests
 
-## Active Development
-
-**Note for archival value**: This repository contains the legacy Panda3D-based implementation of the MultiMoVR system. A new, state-of-the-art version is currently under active development using Unity Engine, featuring enhanced performance, modern VR capabilities, and improved user experience.
-
-**New Unity-based version**: [MATREX VR](https://github.com/pvnkmrksk/matrexVR) - Bridging Virtual Reality and Naturalistic Behaviors in Neuroscience
-
-The new MATREX VR system offers:
-- **Modern Unity Engine**: Enhanced 3D graphics and performance
-- **Advanced VR Integration**: State-of-the-art virtual reality capabilities
-- **Parametric 3D Printable Modules**: Scalable design for various organisms
-- **6-axis Force-Torque Sensors**: Advanced sensory system for behavioral analysis
-- **Open Source Architecture**: Democratized access to VR research tools
-
-## Contributing
-
-Contributions to this legacy system are welcome! Please ensure any modifications maintain compatibility with the existing ROS-based architecture and follow the established coding conventions.
-
-For the latest developments and contributions, please refer to the [MATREX VR repository](https://github.com/pvnkmrksk/matrexVR).
-
-## License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-```
-MIT License
-
-Copyright (c) 2024 MultiMoVR Contributors
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+```bash
+QT_QPA_PLATFORM=offscreen uv run pytest -v
 ```
 
-## Citation
+---
 
-If you use this software in your research, please cite:
+## 📖 Citation
+
+If you use MultiMoVR (`World`), its stimulus generators, or its datasets in your work, please cite:
 
 ```bibtex
-@article{multimovr2024,
-  title={Multimodal virtual reality arena for behavioral experiments},
-  author={[Authors]},
-  journal={Proceedings of the National Academy of Sciences},
-  volume={[Volume]},
-  number={[Number]},
-  pages={[Pages]},
-  year={2024},
-  publisher={National Academy of Sciences},
-  doi={10.1073/pnas.1912124117},
-  url={https://www.pnas.org/doi/10.1073/pnas.1912124117}
+@article{kaushik2020characterizing,
+  title     = {Characterizing long-range search behavior in {Diptera} using complex {3D} virtual environments},
+  author    = {Kaushik, Pavan Kumar and Renz, Marian and Olsson, Shannon B.},
+  journal   = {Proceedings of the National Academy of Sciences},
+  volume    = {117},
+  number    = {22},
+  pages     = {12201--12207},
+  year      = {2020},
+  month     = jun,
+  publisher = {National Academy of Sciences},
+  issn      = {0027-8424},
+  doi       = {10.1073/pnas.1912124117},
+  url       = {https://doi.org/10.1073/pnas.1912124117},
+  pmid      = {32424090},
+  pmcid     = {PMC7275712}
 }
 ```
 
-**APA Format:**
-[Authors]. (2024). Multimodal virtual reality arena for behavioral experiments. *Proceedings of the National Academy of Sciences*, [Volume]([Number]), [Pages]. https://doi.org/10.1073/pnas.1912124117
+**APA:**  
+Kaushik, P. K., Renz, M., & Olsson, S. B. (2020). Characterizing long-range search behavior in Diptera using complex 3D virtual environments. *Proceedings of the National Academy of Sciences*, *117*(22), 12201–12207. https://doi.org/10.1073/pnas.1912124117
 
-## Acknowledgements
+---
 
-- **Kinefly**: Wing beat amplitude detection system ([Improved Docker version](https://github.com/pvnkmrksk/Kinefly_Docker))
-- **Panda3D**: 3D graphics engine
-- **ROS**: Robot Operating System framework
-- **Asus ROG**: High-refresh-rate gaming monitors
-- **Custom hardware**: Wind/odor delivery system and camera modifications
+## 📄 License
+
+Source code in this repository is licensed under the [MIT License](LICENSE). Peer-reviewed PNAS figures and supplementary movies (`Movie S1`–`Movie S5`) are © 2020 Kaushik, Renz & Olsson under [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/).
